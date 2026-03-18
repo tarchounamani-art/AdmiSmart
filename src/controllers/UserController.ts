@@ -32,7 +32,7 @@ export class UserController {
     static getUserById = async (req: Request, res: Response) => {
         try {
             const user = await userRepo.findOneBy({ userId: Number(req.params.id) });
-            if (!user) return res.status(404).json({ message: "User not found" });
+            if (!user) return res.status(404).json({ message: "Invalid credentials" });
             res.json(user);
         } catch (err) {
             res.status(500).json(err);
@@ -53,7 +53,7 @@ static updateUser = async (req: Request, res: Response) => {
       relations: ['role'],
     });
 
-    if (!user) return res.status(404).json({ message: 'User not found' });
+    if (!user) return res.status(404).json({ message: 'Invalid credentials' });
 
     // If role is provided in request, update it
     if (roleData?.id) {

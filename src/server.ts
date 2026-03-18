@@ -9,20 +9,30 @@ import { AppDataSource } from "./data-source";
 import userRoutes from "./routes/userRoutes";
 import roleRoutes from "./routes/roleRoutes";
 import authRoutes from "./routes/authRoutes";
+import passport from "./entity/passport";
 
 const app = express();
-app.use(express.json());
-app.use(cookieParser());
 
-// Serve static frontend pages (register/login)
-app.use("/AdmiSmart" ,express.static(path.join(__dirname, "../public")));
+const cors = require('cors');
+app.use(cors({
+  origin: [
+    'http://localhost:5173',
+    'http://localhost:5174',
+  ],
+  credentials: true,
+}));
 
-// Home page
-app.get("/AdmiSmart", (_req, res) => {
-    res.send("Welcome to AdmiSmart API 🚀");
+// Log incoming requests for debugging routing issues
+app.use((req, _res, next) => {
+  console.log(`${req.method} ${req.originalUrl}`);
+  next();
 });
 
+app.use(express.json());
+app.use(cookieParser());
+app.use(passport.initialize());
 
+// API routes
 app.use("/AdmiSmart/users",  userRoutes);
 app.use("/AdmiSmart/roles",  roleRoutes);
 
@@ -30,12 +40,14 @@ app.use("/AdmiSmart/roles",  roleRoutes);
 app.use("/AdmiSmart/auth", authRoutes);
 
 
+
+
 AppDataSource.initialize()
     .then(() => {
         console.log("Data Source initialized");
 
       //  app.use("/AdmiSmart", userRoutes);
-        app.listen(3000, () => console.log("Server running on port 3000"));
+        app.listen(3000, () => console.log("Backend running on http://localhost:3000/AdmiSmart"));
     })
     .catch((err: any)=> {
         console.error("Error initializing data source:", err);

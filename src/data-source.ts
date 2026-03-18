@@ -3,6 +3,7 @@ import "reflect-metadata";
 import { DataSource } from "typeorm";
 import { User } from "./entity/User";
 import { Role } from "./entity/Role"; 
+import { EmailOtp } from "./entity/EmailOtp";
 
 export const AppDataSource = new DataSource({
   type: "mysql",
@@ -13,6 +14,8 @@ export const AppDataSource = new DataSource({
   database: process.env.DB_NAME,
   synchronize: true,
   logging: true,
-  entities: [User,Role],
+  entities: [User,
+            Role,
+            EmailOtp,],
 });
 

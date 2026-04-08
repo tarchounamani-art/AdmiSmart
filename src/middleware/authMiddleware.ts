@@ -6,7 +6,7 @@ export interface AuthRequest extends Request {
   user?: any;
 }
 
-export const authenticateJWT = (
+export const authenticateJWT = async  (
   req: AuthRequest,
   res: Response,
   next: NextFunction
@@ -19,7 +19,7 @@ export const authenticateJWT = (
     return res.status(401).json({ message: "Token required" });
 
   try {
-
+ // 1) Verify JWT
     const decoded = jwt.verify(
       token,
       process.env.JWT_SECRET || "default_secret"

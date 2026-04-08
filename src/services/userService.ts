@@ -1,6 +1,7 @@
 import { User } from "../entity/User";
 import { Role } from "../entity/Role";
 import { AppDataSource } from "../data-source";
+import { Candidat } from "../entity/Candidat";
 
 const userRepo = AppDataSource.getRepository(User);
 const roleRepo = AppDataSource.getRepository(Role);
@@ -37,7 +38,17 @@ if (existingUser) {
   const user = userRepo.create(userData);
   if (role) user.role = role;
 
-  return await userRepo.save(user);
+   await userRepo.save(user);
+   
+  // ✅ Create candidat automatically if role is CANDIDAT
+  if (user.role.name === "CANDIDAT") {
+    const candidat = new Candidat();
+    candidat.user = user;
+    const candidatRepo = AppDataSource.getRepository(Candidat);
+    await candidatRepo.save(candidat);
+
+  }
+  return user;
 }
 
   // Create user with default role name (used for registration)
@@ -61,5 +72,12 @@ static async getUserByEmail(email: string) {
     where: { email },
     relations: ["role"], // load the role
   });
+
 }
-}
+  static async getUserByID(userId: number) {
+  const userRepo = AppDataSource.getRepository(User);
+  return userRepo.findOne({
+    where: { userId },
+    relations: ["role"], // load the role
+  });
+}}

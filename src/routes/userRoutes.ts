@@ -15,19 +15,20 @@ router.patch("/:id", UserController.updateUser);
 
 router.post("/create",
     authenticateJWT,
-    authorizeRoles("admin", "candidat"), 
-    UserController.createUser);
+    authorizeRoles(["ADMIN", "CANDIDAT"]),
+    UserController.createUser
+);
 
 router.get(
   "/",
   authenticateJWT,
-  authorizeRoles("admin", "candidat"),
+  authorizeRoles(["ADMIN", "CANDIDAT"]),
   UserController.getAllUsers
 );
 router.get(
     "/role/:id", 
     authenticateJWT,
-    authorizeRoles("admin"),
+   authorizeRoles(["ADMIN"]),
      UserController.getAllUsersByRole);
 
 router.get(
@@ -39,7 +40,7 @@ router.get(
 router.patch(
   "/:id",
   authenticateJWT,
- // authorizeRoles("admin"),
+ // authorizeRoles(["ADMIN"]),
   UserController.updateUser
 );
 

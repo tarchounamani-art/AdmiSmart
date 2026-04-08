@@ -1,44 +1,57 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, ManyToOne, JoinColumn, BeforeInsert } from "typeorm";
+// src/entity/User.ts
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  ManyToOne,
+  JoinColumn,
+  BeforeInsert,
+  OneToOne
+} from "typeorm";
 import { Role } from "./Role";
 import * as bcrypt from "bcrypt";
+import { Candidat } from "./Candidat";
 
 @Entity()
 export class User {
 
-    @PrimaryGeneratedColumn()
-    userId: number;
+  @PrimaryGeneratedColumn()
+  userId: number;
 
-    @Column()
-    first_name: string;
+  @Column()
+  first_name: string;
 
-    @Column()
-    last_name: string;
+  @Column()
+  last_name: string;
 
-    // ✅ Fix 3: Make password nullable for Google OAuth users
-    @Column({ nullable: true })
-    password: string;
+  @Column({ nullable: true })
+  password: string;
 
-    @Column({ unique: true })
-    email: string;
+  @Column({ unique: true })
+  email: string;
 
-    @Column({ nullable: true })
-    phone: string;
+  @Column({ nullable: true })
+  phone: string;
 
-    @CreateDateColumn({ type: "timestamp" })
-    date_creation: Date;
+  @CreateDateColumn({ type: "timestamp" })
+  date_creation: Date;
 
-    @BeforeInsert()
-    async hashPassword() {
-        // ✅ Only hash if password exists
-        if (this.password) {
-            this.password = await bcrypt.hash(this.password, 10);
-        }
+  @BeforeInsert()
+  async hashPassword() {
+    if (this.password) {
+      this.password = await bcrypt.hash(this.password, 10);
     }
+  }
 
-    @ManyToOne(() => Role, (role) => role.users, { eager: true, nullable: true })
-    @JoinColumn({ name: "roleId" })
-    role!: Role;
+  @ManyToOne(() => Role, (role) => role.users, { eager: true })
+  @JoinColumn({ name: "roleId" })
+  role!: Role;
 
-    @Column({ nullable: true })
-    googleId: string;
+  @Column({ nullable: true, unique: true })
+  googleId: string;
+
+  // ✅ New relation to Candidat
+  @OneToOne(() => Candidat, (candidat: Candidat) => candidat.user)
+  candidat?: Candidat;
 }

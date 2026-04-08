@@ -10,6 +10,8 @@ import userRoutes from "./routes/userRoutes";
 import roleRoutes from "./routes/roleRoutes";
 import authRoutes from "./routes/authRoutes";
 import passport from "./entity/passport";
+import testLanguageRoutes from "./routes/testLanguageRoutes";
+import testConfigRoutes from "./routes/testConfigRoutes";
 
 const app = express();
 
@@ -38,6 +40,14 @@ app.use("/AdmiSmart/roles",  roleRoutes);
 
 // Auth routes (login/register)
 app.use("/AdmiSmart/auth", authRoutes);
+
+
+
+// Config routes
+app.use("/AdmiSmart/test_config", testConfigRoutes);
+
+app.use("/AdmiSmart/test_CECRL/", testLanguageRoutes);
+
 
 
 

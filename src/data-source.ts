@@ -1,21 +1,36 @@
-// src/data-source.ts
 import "reflect-metadata";
 import { DataSource } from "typeorm";
 import { User } from "./entity/User";
-import { Role } from "./entity/Role"; 
-import { EmailOtp } from "./entity/EmailOtp";
+import { Role } from "./entity/Role";
+import { Candidat } from "./entity/Candidat";
+import { QuestionOption } from "./entity/QuestionOption";
+import { Question } from "./entity/Question";
+import { TestLanguageConfig } from "./entity/TestLanguageConfig";
+import { CandidateAnswer } from "./entity/CandidateAnswer";
+import { SessionQuestion } from "./entity/SessionQuestion";
+import { Session } from "./entity/Session";
+// Add other entities
 
 export const AppDataSource = new DataSource({
-  type: "mysql",
-  host: process.env.DB_HOST,
-  port: Number(process.env.DB_PORT),
-  username: process.env.DB_USER,
-  password: process.env.DB_PASSWORD,
-  database: process.env.DB_NAME,
-  synchronize: true,
+  type: "postgres",
+  host: process.env.DB_HOST || "localhost",
+  port: parseInt(process.env.DB_PORT || "5432"),
+  username: process.env.DB_USERNAME || "postgres",
+  password: process.env.DB_PASSWORD || "1234",
+  database: process.env.DB_NAME || "admismart_db",
+  synchronize: true, // dev only, use migrations in prod
   logging: true,
-  entities: [User,
-            Role,
-            EmailOtp,],
+  entities: [
+    User,
+    Role, 
+    Candidat ,
+    Session,
+    SessionQuestion,
+    CandidateAnswer,
+    TestLanguageConfig,
+    Question,
+    QuestionOption,
+  ],
+  migrations: ["src/migrations/*.ts"],
 });
 

@@ -1,9 +1,9 @@
-import { Response, NextFunction } from "express";
-import { AuthRequest } from "./authMiddleware";
+import { Request, Response, NextFunction } from "express";
+
 
 export const authorizeRoles = (allowedRoles: string[]) => {
 
-  return (req: AuthRequest, res: Response, next: NextFunction) => {
+  return (req: Request, res: Response, next: NextFunction) => {
 
     const userRole = req.user?.role;
 

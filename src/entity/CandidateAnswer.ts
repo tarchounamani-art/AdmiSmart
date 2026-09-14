@@ -7,7 +7,7 @@ export class CandidateAnswer {
   id: number;
 
   // Link to the session question
-  @ManyToOne(() => SessionQuestion, sq => sq.languageSessionAnswers, { onDelete: "CASCADE" })
+  @ManyToOne(() => SessionQuestion, sq => sq.SessionAnswers, { onDelete: "CASCADE" })
   sessionQuestion: SessionQuestion;
 
   

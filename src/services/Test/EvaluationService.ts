@@ -1,5 +1,5 @@
 
-import { TestLanguageConfig } from "../../entity/TestLanguageConfig";
+import { Config } from "../../entity/Config";
 import { Level } from "../../enums/Level";
 
 type EvaluationInput = {
@@ -30,7 +30,7 @@ export class EvaluationService {
 
 evaluate(
   answers: EvaluationInput[],
-  config: TestLanguageConfig
+  config: Config
 )
 
  {
@@ -51,8 +51,14 @@ interface Option {
 
     for (const answer of answers) {
 
-      const question = answer.sessionQuestion.question;
-      const level: Level = question.languageLevel;
+      const question = answer.sessionQuestion?.question;
+      const rawLevel = question?.languageLevel ?? question?.Level;
+
+      if (!rawLevel) {
+        continue;
+      }
+
+      const level = rawLevel as Level;
       const weight = weights[level] ?? 1;
 
       if (!levelScores[level]) {
@@ -62,9 +68,9 @@ interface Option {
       levelScores[level].max += weight;
       maxScore += weight;
 
-    const allOptions: Option[] = question.options ?? [];
-    const correctOptions = allOptions.filter((o: Option) => o.isCorrect);
-    const wrongOptions = allOptions.filter((o: Option) => !o.isCorrect);  
+      const allOptions: Option[] = Array.isArray(question.options) ? question.options : [];
+      const correctOptions = allOptions.filter((o: Option) => o.isCorrect === true);
+      const wrongOptions = allOptions.filter((o: Option) => o.isCorrect !== true);
 
       const totalCorrect = correctOptions.length;
       const totalWrong = wrongOptions.length;
@@ -79,7 +85,7 @@ interface Option {
         selectedIds.includes(o.id)
       ).length;
 
-      const correctRatio = correctSelected / totalCorrect;
+      const correctRatio = totalCorrect > 0 ? correctSelected / totalCorrect : 0;
       const wrongPenalty = totalWrong > 0 ? wrongSelected / totalWrong : 0;
 
       const normalizedScore = Math.max(0, correctRatio - wrongPenalty);
@@ -125,6 +131,8 @@ interface Option {
         break; // 🚨 stop at first failed level
       }
     }
+
+    // Note: finalLevel remains the last level that met its threshold.
 
     return {
       totalScore:       Math.round(totalScore * 100) / 100,

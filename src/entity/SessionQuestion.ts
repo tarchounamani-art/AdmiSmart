@@ -17,17 +17,17 @@ export class SessionQuestion {
 
 
   @Column()
-  languageSessionId: number;
+  sessionId: number;
 
-  @ManyToOne(() => Session, session => session.languageSessionQuestions, { onDelete: "CASCADE" })
-  @JoinColumn({ name: "languageSessionId" })
-  languageSession: Session;
+  @ManyToOne(() => Session, session => session.sessionQuestions, { onDelete: "CASCADE" })
+  @JoinColumn({ name: "sessionId" })
+  session: Session;
 
   @ManyToOne(() => Question , { onDelete: "CASCADE" })
   question: Question;
 
   @OneToMany(() => CandidateAnswer, answer => answer.sessionQuestion, { cascade: true })
-  languageSessionAnswers: CandidateAnswer[];
+  SessionAnswers: CandidateAnswer[];
 
  @Column({ type: "int" })
   order: number;

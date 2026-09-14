@@ -66,13 +66,19 @@ if (existingUser) {
   }
 
   // Find user by email with role relation
-static async getUserByEmail(email: string) {
-  const userRepo = AppDataSource.getRepository(User);
-  return userRepo.findOne({
-    where: { email },
-    relations: ["role"], // load the role
-  });
+static async getUserByEmail(email: string, includePassword = false) {
+  const repo = AppDataSource.getRepository(User);
 
+  if (!includePassword) {
+    return repo.findOne({ where: { email }, relations: ["role"] });
+  }
+
+  return repo
+    .createQueryBuilder("user")
+    .addSelect("user.password")
+    .leftJoinAndSelect("user.role", "role")
+    .where("user.email = :email", { email })
+    .getOne();
 }
   static async getUserByID(userId: number) {
   const userRepo = AppDataSource.getRepository(User);

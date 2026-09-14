@@ -1,16 +1,16 @@
 import { Router } from "express";
-import { TestConfigService } from "../services/TestConfigService";
+import { ConfigService } from "../services/ConfigService";
 import { AppDataSource } from "../data-source";
 import { authenticateJWT } from "../middleware/authMiddleware";
 import { authorizeRoles } from "../middleware/roleMiddleware";
 
 const router = Router();
-const configService = new TestConfigService(AppDataSource);
+const configService = new ConfigService(AppDataSource);
 
 
 
 // ✅ Create a new test config
-router.post("/",authenticateJWT,authorizeRoles(["CANDIDAT"]), async (req, res) => {
+router.post("/", authenticateJWT, authorizeRoles(["CANDIDAT"]), async (req, res) => {
   try {
     const tokenPayload = req.user;
     const config = await configService.createConfig(tokenPayload, req.body);
@@ -21,16 +21,17 @@ router.post("/",authenticateJWT,authorizeRoles(["CANDIDAT"]), async (req, res) =
 });
 
 // ✅ Get all configs
-router.get("/all/", async (_req, res) => {
+router.get("/all", async (_req, res) => {
   const configs = await configService.getAllConfigs();
   res.json(configs);
 });
 
+
 // ✅ Get active config by language
-router.get("/active/:language", async (req, res) => {
+router.post("/active", async (req, res) => {
   try {
-    const { language } = req.params;
-    const config = await configService.getActiveConfig(language);
+    const { language, testCategory } = req.body;
+    const config = await configService.getActiveConfig(language, testCategory);
     if (!config) return res.status(404).json({ message: "No active config" });
     res.json(config);
   } catch (err: any) {

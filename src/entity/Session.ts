@@ -10,7 +10,7 @@ import {
 import { Candidat } from "./Candidat";
 import { Language } from "../enums/Language";
 import { Level } from "../enums/Level";
-import { TestLanguageConfig } from "./TestLanguageConfig";
+import { Config } from "./Config";
 import { SessionQuestion } from "./SessionQuestion";
 
 @Entity()
@@ -18,21 +18,21 @@ export class Session {
   @PrimaryGeneratedColumn()
   id: number;
 
-  @ManyToOne(() => Candidat, (c) => c.testLanguageSessions, {
+  @ManyToOne(() => Candidat, (c) => c.sessions, {
     nullable: false,
     onDelete: "CASCADE",
   })
   candidat: Candidat;
 
-  @OneToMany(() => SessionQuestion, sq => sq.languageSession, { cascade: true })
-  languageSessionQuestions: SessionQuestion[];
+  @OneToMany(() => SessionQuestion, sq => sq.session, { cascade: true })
+  sessionQuestions: SessionQuestion[];
 
   // ✅ Add enumName for consistency
   @Column({ type: "enum", enum: Language, enumName: "language_enum", nullable: true })
   language: Language;
 
-  @ManyToOne(() => TestLanguageConfig, { nullable: false })
-  config: TestLanguageConfig;
+  @ManyToOne(() => Config, { nullable: false })
+  config: Config;
 
   @Column({ type: "boolean", default: false })
   completed: boolean;

@@ -1,10 +1,10 @@
 import { AppDataSource } from "../data-source";
 import { Question } from "../entity/Question";
 import { QuestionOption } from "../entity/QuestionOption";
-import { Language } from "../enums/Language";
 import { Level } from "../enums/Level";
 import { QuestionType } from "../enums/QuestionType";
-import { QuestionCategory } from "../enums/QuestionCategory";
+import { TestCategory } from "../enums/TestCategory";
+import { Language } from "../enums/Language";
 
 const data = [
   // ---------- A1 (10) ----------
@@ -406,7 +406,7 @@ async function seed() {
     question.language = Language.EN;
     question.languageLevel = q.level;
     question.questionType = QuestionType.QCM;
-    question.questionCategory = QuestionCategory.CECRL;
+    question.questionCategory = TestCategory.CECRL;
 
     question.options = q.options.map((opt, index) => {
       const option = new QuestionOption();

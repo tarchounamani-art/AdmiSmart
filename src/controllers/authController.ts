@@ -64,7 +64,7 @@ static generateJwt(user: User) {
       }
 
       // Use UserService to find the user by email
-      const user = await UserService.getUserByEmail(email); 
+      const user = await UserService.getUserByEmail(email, true); // include password
       if (!user) return res.status(404).json({ message: "User not found" });
 
       // Compare hashed password

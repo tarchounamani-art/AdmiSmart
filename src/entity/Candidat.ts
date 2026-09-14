@@ -15,8 +15,8 @@ import { Session } from "./Session";
 
 @Entity()
 export class Candidat {
- @PrimaryColumn()
-    userId: number;
+  @PrimaryColumn()
+  userId: number;
 
 
   // ✅ Link to User (mandatory)
@@ -35,13 +35,13 @@ export class Candidat {
 
   /* ---------- CECRL RESULTS ---------- */
   @Column({ type: "enum", enum: Level, nullable: true, enumName: "level_enum" })
-  CECRL_EN_LEVEL: Level;
+  CECRL_EN_LEVEL: Level | null;
 
   @Column({ type: "float", nullable: true })
   CECRL_EN_SCORE: number;
 
   @Column({ type: "enum", enum: Level, nullable: true, enumName: "level_enum" })
-  CECRL_FR_LEVEL: Level;
+  CECRL_FR_LEVEL: Level | null;
 
   @Column({ type: "float", nullable: true })
   CECRL_FR_SCORE: number;
@@ -56,7 +56,7 @@ export class Candidat {
   @Column({ type: "float", nullable: true })
   FINAL_SCORE: number;
 
-   /* ---------- FLAGS ---------- */
+  /* ---------- FLAGS ---------- */
   @Column({ default: false })
   CECRL_EN_COMPLETED: boolean;
 
@@ -66,9 +66,9 @@ export class Candidat {
   @Column({ default: false })
   MAIN_TEST_COMPLETED: boolean;
 
- /* ---------- RELATIONS ---------- */
+  /* ---------- RELATIONS ---------- */
   @OneToMany(() => Session, s => s.candidat)
-  testLanguageSessions: Session[];
+  sessions: Session[];
 
   /* ---------- TIMESTAMPS ---------- */
   @CreateDateColumn({ type: "timestamp with time zone" })

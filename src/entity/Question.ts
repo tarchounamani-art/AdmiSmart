@@ -7,11 +7,13 @@ import {
   CreateDateColumn,
   UpdateDateColumn
 } from "typeorm";
-import { Language } from "../enums/Language";
+
 import { Level } from "../enums/Level";
 import { QuestionType } from "../enums/QuestionType";
-import { QuestionCategory } from "../enums/QuestionCategory";
+
 import { QuestionOption } from "./QuestionOption";
+import { Language } from "../enums/Language";
+import { TestCategory } from "../enums/TestCategory";
 
 @Entity()
 export class Question {
@@ -30,8 +32,8 @@ export class Question {
   @Column({ type: "enum", enum: QuestionType, enumName: "question_type_enum" })
   questionType: QuestionType;
 
-  @Column({ type: "enum", enum: QuestionCategory, enumName: "question_category_enum" })
-  questionCategory: QuestionCategory;
+  @Column({ type: "enum", enum: TestCategory, enumName: "question_category_enum" })
+  questionCategory: TestCategory;
 
   @Column({ nullable: true })
   program?: string;
@@ -39,6 +41,8 @@ export class Question {
   @OneToMany(() => QuestionOption, option => option.question, { cascade: true })
   options: QuestionOption[];
 
+  @Column()
+  difficulty: number;
 
   @CreateDateColumn()
   createdAt: Date;

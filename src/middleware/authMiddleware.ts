@@ -1,13 +1,22 @@
 import { Request, Response, NextFunction } from "express";
-import jwt from "jsonwebtoken";
+import jwt, { JwtPayload } from "jsonwebtoken";
 
 
-export interface AuthRequest extends Request {
-  user?: any;
+
+export type TokenPayload = JwtPayload & {
+  userId: number;          // ou string selon ton code
+  role: string;
+};
+
+declare module "express-serve-static-core" {
+  interface Request {
+    user?: TokenPayload;
+  }
 }
 
+
 export const authenticateJWT = async  (
-  req: AuthRequest,
+  req: Request,
   res: Response,
   next: NextFunction
 ) => {
@@ -23,7 +32,7 @@ export const authenticateJWT = async  (
     const decoded = jwt.verify(
       token,
       process.env.JWT_SECRET || "default_secret"
-    );
+    ) as TokenPayload;
 
     req.user = decoded;
 

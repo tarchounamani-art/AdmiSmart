@@ -5,7 +5,7 @@ import { Role } from "./entity/Role";
 import { Candidat } from "./entity/Candidat";
 import { QuestionOption } from "./entity/QuestionOption";
 import { Question } from "./entity/Question";
-import { TestLanguageConfig } from "./entity/TestLanguageConfig";
+import { Config } from "./entity/Config";
 import { CandidateAnswer } from "./entity/CandidateAnswer";
 import { SessionQuestion } from "./entity/SessionQuestion";
 import { Session } from "./entity/Session";
@@ -27,7 +27,7 @@ export const AppDataSource = new DataSource({
     Session,
     SessionQuestion,
     CandidateAnswer,
-    TestLanguageConfig,
+    Config,
     Question,
     QuestionOption,
   ],

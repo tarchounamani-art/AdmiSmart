@@ -1,0 +1,12 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const TestController_1 = require("../controllers/TestController");
+const authMiddleware_1 = require("../middleware/authMiddleware");
+const roleMiddleware_1 = require("../middleware/roleMiddleware");
+const router = (0, express_1.Router)();
+const controller = new TestController_1.TestController();
+router.post("/start-test", authMiddleware_1.authenticateJWT, (0, roleMiddleware_1.authorizeRoles)(["CANDIDAT"]), controller.startTest);
+router.get("/questions/:sessionId", controller.getQuestions);
+router.post("/submit", controller.submit);
+exports.default = router;

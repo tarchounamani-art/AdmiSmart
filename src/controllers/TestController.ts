@@ -1,15 +1,17 @@
 import { Request, Response } from "express";
-import { TestLanguageService } from "../services/languageTest/TestLanguageService";
+import { TestService } from "../services/Test/TestService";
 import { UserService } from "../services/userService";
 import { Language } from "../enums/Language";
+import { TestCategory } from "../enums/TestCategory";
 
-const service = new TestLanguageService();
+const service = new TestService();
 
-export class TestLanguageController {
+export class TestController {
 
   // Start a new test session
   async startTest(req: Request, res: Response) {
   const  TokenPayload = req.user as any;
+  
   if (!TokenPayload) {
     return res.status(401).json({ error: "Unauthorized" });
   }
@@ -18,11 +20,13 @@ if (!user) {
     return res.status(401).json({ error: "user not found" });
   }
   const language: Language = req.body.language as Language;
+
+  const testCategory  = req.body.testCategory as TestCategory;
   if (!language) {
     return res.status(400).json({ error: "Language is required" });
   }
     try {
-      const session = await service.startTest(user.userId, language);
+      const session = await service.startTest(user.userId, language, testCategory);
       res.json(session);
     } catch (err: any) {
       res.status(400).json({ error: err.message });

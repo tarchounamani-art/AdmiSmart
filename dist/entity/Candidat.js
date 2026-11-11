@@ -39,7 +39,7 @@ __decorate([
 ], Candidat.prototype, "educationLevel", void 0);
 __decorate([
     (0, typeorm_1.Column)({ type: "enum", enum: Level_1.Level, nullable: true, enumName: "level_enum" }),
-    __metadata("design:type", String)
+    __metadata("design:type", Object)
 ], Candidat.prototype, "CECRL_EN_LEVEL", void 0);
 __decorate([
     (0, typeorm_1.Column)({ type: "float", nullable: true }),
@@ -47,7 +47,7 @@ __decorate([
 ], Candidat.prototype, "CECRL_EN_SCORE", void 0);
 __decorate([
     (0, typeorm_1.Column)({ type: "enum", enum: Level_1.Level, nullable: true, enumName: "level_enum" }),
-    __metadata("design:type", String)
+    __metadata("design:type", Object)
 ], Candidat.prototype, "CECRL_FR_LEVEL", void 0);
 __decorate([
     (0, typeorm_1.Column)({ type: "float", nullable: true }),

@@ -81,6 +81,7 @@ class EvaluationService {
                 break; // 🚨 stop at first failed level
             }
         }
+        // Note: finalLevel remains the last level that met its threshold.
         return {
             totalScore: Math.round(totalScore * 100) / 100,
             maxScore: Math.round(maxScore * 100) / 100,

@@ -10,12 +10,10 @@ import {
 import { User } from "./User";
 import { Language } from "../enums/Language";
 import { Level } from "../enums/Level";
-import { TestCategory } from "../enums/TestCategory";
-import { Program } from "../enums/Program";
 
 
 @Entity()
-@Unique(["testCategory", "language", "version"])
+@Unique(["language", "version"])
 export class Config {
   @PrimaryGeneratedColumn("increment")
   id: number;
@@ -28,12 +26,6 @@ export class Config {
 
   @Column({ type: "enum", enum: Language, enumName: "language_enum" })
   language: Language;
-
-  @Column({ type: "enum", enum: Level, enumName: "level_enum", nullable: true })
-  level: Level;
-
-  @Column({ type: "enum", enum: Program, enumName: "program_enum", nullable: true })
-  program: Program;
 
   // e.g. { "A1": 5, "A2": 5, "B1": 5, "B2": 5, "C1": 3, "C2": 2 }
   @Column({ type: "jsonb", nullable: true })
@@ -65,8 +57,6 @@ export class Config {
   @Column()
   version: number;
 
-  @Column({ type: "enum", enum: TestCategory, enumName: "test_category_enum" })
-  testCategory: TestCategory;
 
   // ✅ Default false — admin activates manually
   @Column({ default: false })

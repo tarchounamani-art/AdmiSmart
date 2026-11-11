@@ -11,7 +11,31 @@ import { Candidat } from "./Candidat";
 import { Language } from "../enums/Language";
 import { Level } from "../enums/Level";
 import { Config } from "./Config";
+import { ConfigMain } from "./ConfigMain";
 import { SessionQuestion } from "./SessionQuestion";
+import { TestCategory } from "../enums/TestCategory";
+
+export interface SessionProgramSnapshot {
+  id: number;
+  name: string;
+  description?: string | null;
+  createdAt?: Date | string | null;
+  updatedAt?: Date | string | null;
+  dimensions: {
+    id: number;
+    name: string;
+    weight: number;
+    description?: string | null;
+    criteria: {
+      id: number;
+      name: string;
+      description?: string | null;
+      weight: number;
+      order: number;
+      isActive: boolean;
+    }[];
+  }[];
+}
 
 @Entity()
 export class Session {
@@ -31,13 +55,22 @@ export class Session {
   @Column({ type: "enum", enum: Language, enumName: "language_enum", nullable: true })
   language: Language;
 
-  @ManyToOne(() => Config, { nullable: false })
-  config: Config;
+  @Column({ type: "enum", enum: TestCategory, enumName: "test_category_enum" })
+  testCategory: TestCategory;
+
+  @ManyToOne(() => Config, { nullable: true, onDelete: "SET NULL" })
+  config?: Config;
+
+  @ManyToOne(() => ConfigMain, { nullable: true, onDelete: "SET NULL" })
+  configMain?: ConfigMain;
+
+  @Column({ type: "jsonb", nullable: true })
+  programSnapshot: SessionProgramSnapshot | null;
 
   @Column({ type: "boolean", default: false })
   completed: boolean;
 
-  
+
   @Column({ type: "float", nullable: true })
   CECRL_Score: number | null;
 

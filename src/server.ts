@@ -12,6 +12,11 @@ import authRoutes from "./routes/authRoutes";
 import passport from "./entity/passport";
 import testRoutes from "./routes/testRoutes";
 import testConfigRoutes from "./routes/ConfigRoutes";
+import configMainRoutes from "./routes/ConfigMainRoutes";
+import rubricCriterionRoutes from "./routes/rubricCriterionRoutes";
+import programRoutes from "./routes/programRoutes";
+import dimensionRoutes from "./routes/dimensionRoutes";
+import criterionRoutes from "./routes/criterionRoutes";
 
 const app = express();
 
@@ -35,8 +40,8 @@ app.use(cookieParser());
 app.use(passport.initialize());
 
 // API routes
-app.use("/AdmiSmart/users",  userRoutes);
-app.use("/AdmiSmart/roles",  roleRoutes);
+app.use("/AdmiSmart/users", userRoutes);
+app.use("/AdmiSmart/roles", roleRoutes);
 
 // Auth routes (login/register)
 app.use("/AdmiSmart/auth", authRoutes);
@@ -45,20 +50,24 @@ app.use("/AdmiSmart/auth", authRoutes);
 
 // Config routes
 app.use("/AdmiSmart/test_config", testConfigRoutes);
+app.use("/AdmiSmart/config_main", configMainRoutes);
+app.use("/AdmiSmart/rubric-criteria", rubricCriterionRoutes);
+app.use("/AdmiSmart/programs", programRoutes);
+app.use("/AdmiSmart/dimensions", dimensionRoutes);
+app.use("/AdmiSmart/criteria", criterionRoutes);
 
 app.use("/AdmiSmart/test_CECRL/", testRoutes);
 
 
 
 
-
 AppDataSource.initialize()
-    .then(() => {
-        console.log("Data Source initialized");
+  .then(() => {
+    console.log("Data Source initialized");
 
-      //  app.use("/AdmiSmart", userRoutes);
-        app.listen(3000, () => console.log("Backend running on http://localhost:3000/AdmiSmart"));
-    })
-    .catch((err: any)=> {
-        console.error("Error initializing data source:", err);
-    });
+    //  app.use("/AdmiSmart", userRoutes);
+    app.listen(3000, () => console.log("Backend running on http://localhost:3000/AdmiSmart"));
+  })
+  .catch((err: any) => {
+    console.error("Error initializing data source:", err);
+  });

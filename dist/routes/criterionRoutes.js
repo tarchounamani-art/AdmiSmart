@@ -1,0 +1,15 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const CriterionController_1 = require("../controllers/CriterionController");
+const authMiddleware_1 = require("../middleware/authMiddleware");
+const roleMiddleware_1 = require("../middleware/roleMiddleware");
+const router = (0, express_1.Router)();
+const controller = new CriterionController_1.CriterionController();
+router.post("/create", authMiddleware_1.authenticateJWT, (0, roleMiddleware_1.authorizeRoles)(["ADMIN"]), controller.createCriterion);
+router.get("/", authMiddleware_1.authenticateJWT, (0, roleMiddleware_1.authorizeRoles)(["ADMIN", "CANDIDAT"]), controller.getAllCriteria);
+router.get("/by-name", authMiddleware_1.authenticateJWT, (0, roleMiddleware_1.authorizeRoles)(["ADMIN", "CANDIDAT"]), controller.getCriterionByName);
+router.get("/:id/program-dimensions", authMiddleware_1.authenticateJWT, (0, roleMiddleware_1.authorizeRoles)(["ADMIN", "CANDIDAT"]), controller.getProgramDimensionsForCriterion);
+router.get("/:id", authMiddleware_1.authenticateJWT, (0, roleMiddleware_1.authorizeRoles)(["ADMIN", "CANDIDAT"]), controller.getCriterionById);
+router.patch("/:id", authMiddleware_1.authenticateJWT, (0, roleMiddleware_1.authorizeRoles)(["ADMIN"]), controller.updateCriterion);
+exports.default = router;

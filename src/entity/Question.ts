@@ -5,7 +5,9 @@ import {
   Column,
   OneToMany,
   CreateDateColumn,
-  UpdateDateColumn
+  UpdateDateColumn,
+  ManyToOne,
+  JoinColumn
 } from "typeorm";
 
 import { Level } from "../enums/Level";
@@ -14,6 +16,7 @@ import { QuestionType } from "../enums/QuestionType";
 import { QuestionOption } from "./QuestionOption";
 import { Language } from "../enums/Language";
 import { TestCategory } from "../enums/TestCategory";
+import { Program } from "./Program";
 
 @Entity()
 export class Question {
@@ -29,14 +32,16 @@ export class Question {
   @Column({ type: "enum", enum: Level, enumName: "level_enum" })
   languageLevel: Level;
 
+
   @Column({ type: "enum", enum: QuestionType, enumName: "question_type_enum" })
   questionType: QuestionType;
 
   @Column({ type: "enum", enum: TestCategory, enumName: "question_category_enum" })
   questionCategory: TestCategory;
 
-  @Column({ nullable: true })
-  program?: string;
+  @ManyToOne(() => Program, { nullable: true, eager: true })
+  @JoinColumn({ name: "programId" })
+  program?: Program;
 
   @OneToMany(() => QuestionOption, option => option.question, { cascade: true })
   options: QuestionOption[];

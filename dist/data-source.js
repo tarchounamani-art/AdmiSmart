@@ -12,6 +12,13 @@ const Config_1 = require("./entity/Config");
 const CandidateAnswer_1 = require("./entity/CandidateAnswer");
 const SessionQuestion_1 = require("./entity/SessionQuestion");
 const Session_1 = require("./entity/Session");
+const DimensionCriterion_1 = require("./entity/DimensionCriterion");
+const Program_1 = require("./entity/Program");
+const Dimension_1 = require("./entity/Dimension");
+const ProgramDimension_1 = require("./entity/ProgramDimension");
+const Criterion_1 = require("./entity/Criterion");
+const ProgramDimensionCriterion_1 = require("./entity/ProgramDimensionCriterion");
+const ConfigMain_1 = require("./entity/ConfigMain");
 // Add other entities
 exports.AppDataSource = new typeorm_1.DataSource({
     type: "postgres",
@@ -20,7 +27,7 @@ exports.AppDataSource = new typeorm_1.DataSource({
     username: process.env.DB_USERNAME || "postgres",
     password: process.env.DB_PASSWORD || "1234",
     database: process.env.DB_NAME || "admismart_db",
-    synchronize: true, // dev only, use migrations in prod
+    synchronize: false, // managed by migrations; do not auto-recreate dropped tables
     logging: true,
     entities: [
         User_1.User,
@@ -32,6 +39,14 @@ exports.AppDataSource = new typeorm_1.DataSource({
         Config_1.Config,
         Question_1.Question,
         QuestionOption_1.QuestionOption,
+        Program_1.Program,
+        Dimension_1.Dimension,
+        ProgramDimension_1.ProgramDimension,
+        Criterion_1.Criterion,
+        ProgramDimensionCriterion_1.ProgramDimensionCriterion,
+        DimensionCriterion_1.DimensionCriterion,
+        ConfigMain_1.ConfigMain,
     ],
     migrations: ["src/migrations/*.ts"],
+    subscribers: []
 });

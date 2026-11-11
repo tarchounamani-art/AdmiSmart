@@ -111,14 +111,14 @@ exports.AuthController = AuthController;
 _a = AuthController;
 AuthController.register = async (req, res) => {
     try {
-        const { first_name, last_name, email, password, phone, } = req.body;
+        const { first_name, last_name, email, password, phone, roleName } = req.body;
         // Accept both camelCase and snake_case from the client
         const userData = {
             first_name: first_name,
             last_name: last_name,
             email,
             password,
-            phone,
+            phone
         };
         console.log("Request body:", req.body);
         console.log("Registration error for userData.first_name:", req.body.first_name + "   firstName   " + req.body.firstName);
@@ -127,7 +127,7 @@ AuthController.register = async (req, res) => {
             return res.status(400).json({ message: "first_name, last_name, email and password are required" });
         }
         // Use the service's register method (handles default role + password hash)
-        const user = await userService_1.UserService.registerUser(userData);
+        const user = await userService_1.UserService.registerUser(userData, roleName);
         res.status(201).json(user);
     }
     catch (err) {

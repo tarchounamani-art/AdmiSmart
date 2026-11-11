@@ -26,8 +26,8 @@ router.get("/all", async (_req, res) => {
 // ✅ Get active config by language
 router.post("/active", async (req, res) => {
     try {
-        const { language, testCategory } = req.body;
-        const config = await configService.getActiveConfig(language, testCategory);
+        const { language } = req.body;
+        const config = await configService.getActiveConfig(language);
         if (!config)
             return res.status(404).json({ message: "No active config" });
         res.json(config);

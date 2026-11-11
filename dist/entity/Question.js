@@ -17,6 +17,7 @@ const QuestionType_1 = require("../enums/QuestionType");
 const QuestionOption_1 = require("./QuestionOption");
 const Language_1 = require("../enums/Language");
 const TestCategory_1 = require("../enums/TestCategory");
+const Program_1 = require("./Program");
 let Question = class Question {
 };
 exports.Question = Question;
@@ -45,8 +46,9 @@ __decorate([
     __metadata("design:type", String)
 ], Question.prototype, "questionCategory", void 0);
 __decorate([
-    (0, typeorm_1.Column)({ nullable: true }),
-    __metadata("design:type", String)
+    (0, typeorm_1.ManyToOne)(() => Program_1.Program, { nullable: true, eager: true }),
+    (0, typeorm_1.JoinColumn)({ name: "programId" }),
+    __metadata("design:type", Program_1.Program)
 ], Question.prototype, "program", void 0);
 __decorate([
     (0, typeorm_1.OneToMany)(() => QuestionOption_1.QuestionOption, option => option.question, { cascade: true }),

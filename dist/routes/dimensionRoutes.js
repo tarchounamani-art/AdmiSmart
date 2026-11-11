@@ -1,0 +1,15 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const DimensionController_1 = require("../controllers/DimensionController");
+const authMiddleware_1 = require("../middleware/authMiddleware");
+const roleMiddleware_1 = require("../middleware/roleMiddleware");
+const router = (0, express_1.Router)();
+const controller = new DimensionController_1.DimensionController();
+router.post("/create", authMiddleware_1.authenticateJWT, (0, roleMiddleware_1.authorizeRoles)(["ADMIN"]), controller.createDimension);
+router.get("/", authMiddleware_1.authenticateJWT, (0, roleMiddleware_1.authorizeRoles)(["ADMIN", "CANDIDAT"]), controller.getAllDimensions);
+router.get("/by-name", authMiddleware_1.authenticateJWT, (0, roleMiddleware_1.authorizeRoles)(["ADMIN", "CANDIDAT"]), controller.getDimensionByName);
+router.get("/:id/programs", authMiddleware_1.authenticateJWT, (0, roleMiddleware_1.authorizeRoles)(["ADMIN", "CANDIDAT"]), controller.getProgramsForDimension);
+router.get("/:id", authMiddleware_1.authenticateJWT, (0, roleMiddleware_1.authorizeRoles)(["ADMIN", "CANDIDAT"]), controller.getDimensionById);
+router.patch("/:id", authMiddleware_1.authenticateJWT, (0, roleMiddleware_1.authorizeRoles)(["ADMIN"]), controller.updateDimension);
+exports.default = router;

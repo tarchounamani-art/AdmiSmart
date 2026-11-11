@@ -1,0 +1,12 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const RubricCriterionController_1 = require("../controllers/RubricCriterionController");
+const router = (0, express_1.Router)();
+router.post("/create", RubricCriterionController_1.RubricCriterionController.createRubricCriterion);
+router.get("/", RubricCriterionController_1.RubricCriterionController.getAllRubricCriteria);
+router.get("/by-name", RubricCriterionController_1.RubricCriterionController.getRubricCriterionByName);
+router.get("/:id", RubricCriterionController_1.RubricCriterionController.getRubricCriterionById);
+router.put("/:id", RubricCriterionController_1.RubricCriterionController.updateRubricCriterion);
+router.delete("/:id", RubricCriterionController_1.RubricCriterionController.deleteRubricCriterion);
+exports.default = router;

@@ -13,9 +13,6 @@ exports.Config = void 0;
 const typeorm_1 = require("typeorm");
 const User_1 = require("./User");
 const Language_1 = require("../enums/Language");
-const Level_1 = require("../enums/Level");
-const TestCategory_1 = require("../enums/TestCategory");
-const Program_1 = require("../enums/Program");
 let Config = class Config {
     // ✅ Computed — not stored in DB
     get numberOfQuestions() {
@@ -40,14 +37,6 @@ __decorate([
     (0, typeorm_1.Column)({ type: "enum", enum: Language_1.Language, enumName: "language_enum" }),
     __metadata("design:type", String)
 ], Config.prototype, "language", void 0);
-__decorate([
-    (0, typeorm_1.Column)({ type: "enum", enum: Level_1.Level, enumName: "level_enum", nullable: true }),
-    __metadata("design:type", String)
-], Config.prototype, "level", void 0);
-__decorate([
-    (0, typeorm_1.Column)({ type: "enum", enum: Program_1.Program, enumName: "program_enum", nullable: true }),
-    __metadata("design:type", String)
-], Config.prototype, "program", void 0);
 __decorate([
     (0, typeorm_1.Column)({ type: "jsonb", nullable: true }),
     __metadata("design:type", Object)
@@ -77,10 +66,6 @@ __decorate([
     __metadata("design:type", Number)
 ], Config.prototype, "version", void 0);
 __decorate([
-    (0, typeorm_1.Column)({ type: "enum", enum: TestCategory_1.TestCategory, enumName: "test_category_enum" }),
-    __metadata("design:type", String)
-], Config.prototype, "testCategory", void 0);
-__decorate([
     (0, typeorm_1.Column)({ default: false }),
     __metadata("design:type", Boolean)
 ], Config.prototype, "isActive", void 0);
@@ -94,5 +79,5 @@ __decorate([
 ], Config.prototype, "updatedAt", void 0);
 exports.Config = Config = __decorate([
     (0, typeorm_1.Entity)(),
-    (0, typeorm_1.Unique)(["testCategory", "language", "version"])
+    (0, typeorm_1.Unique)(["language", "version"])
 ], Config);

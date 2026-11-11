@@ -1,0 +1,15 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const ProgramController_1 = require("../controllers/ProgramController");
+const authMiddleware_1 = require("../middleware/authMiddleware");
+const roleMiddleware_1 = require("../middleware/roleMiddleware");
+const router = (0, express_1.Router)();
+const controller = new ProgramController_1.ProgramController();
+router.post("/create", authMiddleware_1.authenticateJWT, (0, roleMiddleware_1.authorizeRoles)(["ADMIN"]), controller.createProgram);
+router.get("/", authMiddleware_1.authenticateJWT, (0, roleMiddleware_1.authorizeRoles)(["ADMIN", "CANDIDAT"]), controller.getAllPrograms);
+router.get("/by-name", authMiddleware_1.authenticateJWT, (0, roleMiddleware_1.authorizeRoles)(["ADMIN", "CANDIDAT"]), controller.getProgramByName);
+router.get("/:id/dimensions", authMiddleware_1.authenticateJWT, (0, roleMiddleware_1.authorizeRoles)(["ADMIN", "CANDIDAT"]), controller.getAllDimensionsForProgram);
+router.get("/:id", authMiddleware_1.authenticateJWT, (0, roleMiddleware_1.authorizeRoles)(["ADMIN", "CANDIDAT"]), controller.getProgramById);
+router.patch("/:id", authMiddleware_1.authenticateJWT, (0, roleMiddleware_1.authorizeRoles)(["ADMIN"]), controller.updateProgram);
+exports.default = router;

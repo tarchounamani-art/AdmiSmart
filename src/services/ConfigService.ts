@@ -3,7 +3,6 @@ import { Config } from "../entity/Config";
 import { Language } from "../enums/Language";
 import { UserService } from "./userService";
 import { AppDataSource } from "../data-source";
-import { TestCategory } from "../enums/TestCategory";
 
 export class ConfigService {
   private repo: Repository<Config>;
@@ -19,9 +18,9 @@ export class ConfigService {
   }
 
   // ✅ Auto-increment version per language + testCategory
-  private async getNextVersion(language: Language, testCategory: TestCategory): Promise<number> {
+  private async getNextVersion(language: Language): Promise<number> {
     const latest = await this.repo.findOne({
-      where: { language, testCategory },
+      where: { language },
       order: { version: "DESC" },
     });
 
@@ -42,45 +41,23 @@ export class ConfigService {
     if (!configData.language) throw new Error("Language is required");
     const Enum = this.parse(configData.language as unknown as string);
 
-    if (!configData.testCategory) throw new Error("testCategory is required");
+    const nextVersion = await this.getNextVersion(Enum);
 
-    const nextVersion = await this.getNextVersion(Enum, configData.testCategory as TestCategory);
+    if (!configData.questionsPerLevel) throw new Error("questionsPerLevel is required");
+    if (!configData.levelWeights) throw new Error("levelWeights is required");
+    if (!configData.levelPercentageThresholds)
+      throw new Error("levelPercentageThresholds is required");
+    if (!configData.duration || configData.duration <= 0)
+      throw new Error("Duration must be greater than 0");
 
-    if (configData.testCategory == TestCategory.CECRL) {
-      if (!configData.questionsPerLevel) throw new Error("questionsPerLevel is required");
-      if (!configData.levelWeights) throw new Error("levelWeights is required");
-      if (!configData.levelPercentageThresholds)
-        throw new Error("levelPercentageThresholds is required");
-      if (!configData.duration || configData.duration <= 0)
-        throw new Error("Duration must be greater than 0");
+    const config = this.repo.create({
+      ...configData,
+      language: Enum,
+      version: nextVersion,
+      createdBy: user
+    });
 
-      const config = this.repo.create({
-        ...configData,
-        language: Enum,
-        version: nextVersion,
-        createdBy: user
-      });
-
-      return this.repo.save(config);
-
-    } else {
-      if (!configData.level) throw new Error("level is required");
-      if (!configData.questionsPerDifficulty) throw new Error("questionsPerDifficulty is required");
-      if (!configData.difficultyWeights) throw new Error("difficultyWeights is required");
-      if (!configData.duration || configData.duration <= 0)
-        throw new Error("Duration must be greater than 0");
-      if (!configData.program) throw new Error("Program is required");
-
-      const config = this.repo.create({
-        ...configData,
-        language: Enum,
-        version: nextVersion,
-        createdBy: user
-      });
-
-      return this.repo.save(config);
-    }
-
+    return this.repo.save(config);
   }
 
   // Fetch all configs
@@ -89,10 +66,10 @@ export class ConfigService {
   }
 
   // Fetch active config by  string
-  async getActiveConfig(lang: string, testCategory: TestCategory): Promise<Config | null> {
+  async getActiveConfig(lang: string): Promise<Config | null> {
     const Enum = this.parse(lang);
     return this.repo.findOne({
-      where: { language: Enum, testCategory, isActive: true },
+      where: { language: Enum, isActive: true },
       relations: ["createdBy"],
     });
   }
@@ -101,6 +78,7 @@ export class ConfigService {
   async setActive(configId: number, isActive: boolean): Promise<void> {
     await this.repo.update({ id: configId }, { isActive });
   }
+
 }
 
 export const configService = new ConfigService(AppDataSource);

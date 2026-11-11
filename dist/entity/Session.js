@@ -15,7 +15,9 @@ const Candidat_1 = require("./Candidat");
 const Language_1 = require("../enums/Language");
 const Level_1 = require("../enums/Level");
 const Config_1 = require("./Config");
+const ConfigMain_1 = require("./ConfigMain");
 const SessionQuestion_1 = require("./SessionQuestion");
+const TestCategory_1 = require("../enums/TestCategory");
 let Session = class Session {
 };
 exports.Session = Session;
@@ -39,9 +41,21 @@ __decorate([
     __metadata("design:type", String)
 ], Session.prototype, "language", void 0);
 __decorate([
-    (0, typeorm_1.ManyToOne)(() => Config_1.Config, { nullable: false }),
+    (0, typeorm_1.Column)({ type: "enum", enum: TestCategory_1.TestCategory, enumName: "test_category_enum" }),
+    __metadata("design:type", String)
+], Session.prototype, "testCategory", void 0);
+__decorate([
+    (0, typeorm_1.ManyToOne)(() => Config_1.Config, { nullable: true, onDelete: "SET NULL" }),
     __metadata("design:type", Config_1.Config)
 ], Session.prototype, "config", void 0);
+__decorate([
+    (0, typeorm_1.ManyToOne)(() => ConfigMain_1.ConfigMain, { nullable: true, onDelete: "SET NULL" }),
+    __metadata("design:type", ConfigMain_1.ConfigMain)
+], Session.prototype, "configMain", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: "jsonb", nullable: true }),
+    __metadata("design:type", Object)
+], Session.prototype, "programSnapshot", void 0);
 __decorate([
     (0, typeorm_1.Column)({ type: "boolean", default: false }),
     __metadata("design:type", Boolean)

@@ -16,6 +16,11 @@ const authRoutes_1 = __importDefault(require("./routes/authRoutes"));
 const passport_1 = __importDefault(require("./entity/passport"));
 const testRoutes_1 = __importDefault(require("./routes/testRoutes"));
 const ConfigRoutes_1 = __importDefault(require("./routes/ConfigRoutes"));
+const ConfigMainRoutes_1 = __importDefault(require("./routes/ConfigMainRoutes"));
+const rubricCriterionRoutes_1 = __importDefault(require("./routes/rubricCriterionRoutes"));
+const programRoutes_1 = __importDefault(require("./routes/programRoutes"));
+const dimensionRoutes_1 = __importDefault(require("./routes/dimensionRoutes"));
+const criterionRoutes_1 = __importDefault(require("./routes/criterionRoutes"));
 const app = (0, express_1.default)();
 const cors = require('cors');
 app.use(cors({
@@ -40,6 +45,11 @@ app.use("/AdmiSmart/roles", roleRoutes_1.default);
 app.use("/AdmiSmart/auth", authRoutes_1.default);
 // Config routes
 app.use("/AdmiSmart/test_config", ConfigRoutes_1.default);
+app.use("/AdmiSmart/config_main", ConfigMainRoutes_1.default);
+app.use("/AdmiSmart/rubric-criteria", rubricCriterionRoutes_1.default);
+app.use("/AdmiSmart/programs", programRoutes_1.default);
+app.use("/AdmiSmart/dimensions", dimensionRoutes_1.default);
+app.use("/AdmiSmart/criteria", criterionRoutes_1.default);
 app.use("/AdmiSmart/test_CECRL/", testRoutes_1.default);
 data_source_1.AppDataSource.initialize()
     .then(() => {

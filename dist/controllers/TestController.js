@@ -17,11 +17,12 @@ class TestController {
         }
         const language = req.body.language;
         const testCategory = req.body.testCategory;
+        const programId = req.body.programId ? Number(req.body.programId) : undefined;
         if (!language) {
             return res.status(400).json({ error: "Language is required" });
         }
         try {
-            const session = await service.startTest(user.userId, language, testCategory);
+            const session = await service.startTest(user.userId, language, testCategory, programId ? Number(programId) : undefined);
             res.json(session);
         }
         catch (err) {

@@ -6,22 +6,36 @@ class MainQuestionGenerationService {
         this.apiUrl = process.env.PYTHON_AI_SERVICE_URL || "http://localhost:8001/generate-questions";
     }
     async generateMainTestQuestions(payload) {
-        const response = await fetch(this.apiUrl, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-            },
-            body: JSON.stringify(payload),
-        });
-        if (!response.ok) {
-            const errorText = await response.text();
-            throw new Error(`AI generation failed: ${errorText || "unknown error"}`);
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 60000);
+        try {
+            const response = await fetch(this.apiUrl, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify(payload),
+                signal: controller.signal,
+            });
+            if (!response.ok) {
+                const errorText = await response.text();
+                throw new Error(`AI generation failed: ${errorText || "unknown error"}`);
+            }
+            const data = await response.json();
+            if (!data || !Array.isArray(data.questions)) {
+                throw new Error("AI service returned an invalid question payload");
+            }
+            return data.questions;
         }
-        const data = await response.json();
-        if (!data || !Array.isArray(data.questions)) {
-            throw new Error("AI service returned an invalid question payload");
+        catch (error) {
+            if (error?.name === "AbortError") {
+                throw new Error("AI service request timed out after 60 seconds");
+            }
+            throw new Error(error?.message || "AI generation request failed");
         }
-        return data.questions;
+        finally {
+            clearTimeout(timeoutId);
+        }
     }
 }
 exports.MainQuestionGenerationService = MainQuestionGenerationService;

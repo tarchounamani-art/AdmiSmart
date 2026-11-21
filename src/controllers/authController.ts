@@ -98,7 +98,7 @@ export class AuthController {
   };
   static logout = async (_req: Request, res: Response) => {
 
-    res.clearCookie("token");
+    res.clearCookie("token", { path: "/" });
 
     res.json({ message: "Logged out successfully" });
 

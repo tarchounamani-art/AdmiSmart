@@ -7,7 +7,8 @@ const router = Router();
 const controller = new TestController();
 
 router.post("/start-test",authenticateJWT,authorizeRoles(["CANDIDAT"]), controller.startTest);
-router.get("/questions/:sessionId", controller.getQuestions);
-router.post("/submit", controller.submit);
+router.get("/my-sessions", authenticateJWT, authorizeRoles(["CANDIDAT"]), controller.getTestsByCandidat);
+router.get("/questions/:sessionId", authenticateJWT, authorizeRoles(["CANDIDAT"]), controller.getQuestions);
+router.post("/submit", authenticateJWT, authorizeRoles(["CANDIDAT"]), controller.submit);
 
 export default router;

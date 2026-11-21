@@ -10,7 +10,7 @@ const configService = new ConfigService(AppDataSource);
 
 
 // ✅ Create a new test config
-router.post("/", authenticateJWT, authorizeRoles(["CANDIDAT"]), async (req, res) => {
+router.post("/", authenticateJWT, authorizeRoles(["ADMIN"]), async (req, res) => {
   try {
     const tokenPayload = req.user;
     const config = await configService.createConfig(tokenPayload, req.body);
@@ -41,13 +41,30 @@ router.post("/active", async (req, res) => {
 
 // ✅ Activate/deactivate a config
 router.patch("/config/:id/activate", async (req, res) => {
+  const configId = Number(req.params.id);
+  const { isActive } = req.body as { isActive?: unknown };
+
+  if (!Number.isInteger(configId) || configId <= 0) {
+    return res.status(400).json({ error: "Invalid config id" });
+  }
+  if (typeof isActive !== "boolean") {
+    return res.status(400).json({ error: "isActive must be a boolean" });
+  }
+
   try {
-    const { id } = req.params;
-    const { isActive } = req.body;
-    await configService.setActive(Number(id), isActive);
+    const result = await configService.setActive(configId, isActive);
+
+    if (result === "not-found") {
+      return res.status(404).json({ error: "Config not found" });
+    }
+    if (result === "last-active") {
+      return res.status(409).json({ error: "Each language must have an active config" });
+    }
+
     res.json({ message: `Config ${isActive ? "activated" : "deactivated"}` });
-  } catch (err: any) {
-    res.status(400).json({ error: err.message });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Unable to update config status";
+    res.status(500).json({ error: message });
   }
 });
 

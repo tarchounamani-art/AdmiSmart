@@ -1,3 +1,7 @@
+import dotenv from "dotenv";
+import path from "path";
+dotenv.config({ path: path.resolve(__dirname, "../.env"), override: true });
+
 import "reflect-metadata";
 import { DataSource } from "typeorm";
 import { User } from "./entity/User";
@@ -25,7 +29,7 @@ export const AppDataSource = new DataSource({
   username: process.env.DB_USERNAME || "postgres",
   password: process.env.DB_PASSWORD || "1234",
   database: process.env.DB_NAME || "admismart_db",
-  synchronize: false, // managed by migrations; do not auto-recreate dropped tables
+  synchronize: process.env.DB_SYNCHRONIZE === "true" || process.env.NODE_ENV !== "production",
   logging: true,
   entities: [
     User,

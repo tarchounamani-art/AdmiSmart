@@ -231,8 +231,21 @@ export class TestService {
     await sessionQuestionRepo.save(sessionQuestions);
 
     return {
-      ...session,
-      languageSessionQuestions: sessionQuestions
+      id: session.id,
+      language: session.language,
+      testCategory: session.testCategory,
+      completed: session.completed,
+      CECRL_Score: session.CECRL_Score,
+      CECRL_LEVEL: session.CECRL_LEVEL,
+      createdAt: session.createdAt,
+      updatedAt: session.updatedAt,
+      config: {
+        id: config.id,
+        version: config.version,
+        description: config.description,
+        language: config.language,
+      },
+      configMain: null,
     };
   }
 
@@ -255,10 +268,45 @@ export class TestService {
     });
   }
 
-  private async getCecrlSessionForAction(sessionId: number) {
+  async getTestsByCandidat(userId: number) {
+    const sessionRepo = AppDataSource.getRepository(Session);
+    const sessions = await sessionRepo.find({
+      where: { candidat: { userId } },
+      relations: { config: true, configMain: true },
+      order: { createdAt: "DESC" },
+    });
+
+    return sessions.map((session) => ({
+      id: session.id,
+      language: session.language,
+      testCategory: session.testCategory,
+      completed: session.completed,
+      CECRL_Score: session.CECRL_Score,
+      CECRL_LEVEL: session.CECRL_LEVEL,
+      createdAt: session.createdAt,
+      updatedAt: session.updatedAt,
+      config: session.config
+        ? {
+            id: session.config.id,
+            version: session.config.version,
+            language: session.config.language,
+            description: session.config.description,
+          }
+        : null,
+      configMain: session.configMain
+        ? {
+            id: session.configMain.id,
+            version: session.configMain.version,
+            description: session.configMain.description,
+          }
+        : null,
+    }));
+  }
+
+  private async getCecrlSessionForAction(sessionId: number, userId: number) {
     const sessionRepo = AppDataSource.getRepository(Session);
     const session = await sessionRepo.findOne({
-      where: { id: sessionId },
+      where: { id: sessionId, candidat: { userId } },
       relations: ["config", "candidat"]
     });
 
@@ -274,24 +322,47 @@ export class TestService {
   }
 
   // Get questions for a session
-  async getQuestions(sessionId: number) {
-    await this.getCecrlSessionForAction(sessionId);
+  async getQuestions(sessionId: number, userId: number) {
+    await this.getCecrlSessionForAction(sessionId, userId);
 
     const repo = AppDataSource.getRepository(SessionQuestion);
-    return repo.find({
+    const sessionQuestions = await repo.find({
       where: { session: { id: sessionId } },
       relations: ["question", "question.options"],
       order: { order: "ASC" }
     });
+
+    return sessionQuestions.map(({ id, sessionId: questionSessionId, order, question }) => ({
+      id,
+      sessionId: questionSessionId,
+      order,
+      question: {
+        id: question.id,
+        text: question.text,
+        language: question.language,
+        languageLevel: question.languageLevel,
+        questionType: question.questionType,
+        questionCategory: question.questionCategory,
+        difficulty: question.difficulty,
+        options: (question.options ?? []).map(({ id: optionId, text }) => ({
+          id: optionId,
+          text,
+        })),
+      },
+    }));
   }
 
   // Submit all answers at once
-  async submitTest(sessionId: number, answers: { questionId: number, selectedOptionsIds: number[] }[]) {
+  async submitTest(
+    sessionId: number,
+    answers: { questionId: number; selectedOptionsIds: number[] }[],
+    userId: number,
+  ) {
     const sessionRepo = AppDataSource.getRepository(Session);
     const sessionQuestionRepo = AppDataSource.getRepository(SessionQuestion);
     const answerRepo = AppDataSource.getRepository(CandidateAnswer);
 
-    const session = await this.getCecrlSessionForAction(sessionId);
+    const session = await this.getCecrlSessionForAction(sessionId, userId);
     if (session.completed) throw new Error("Test already submitted");
 
     if (!session.config) {
@@ -304,31 +375,42 @@ export class TestService {
       relations: ["question", "question.options"]
     });
 
-    console.log("SESSION ID:", sessionId);
-    console.log("SESSION QUESTIONS:", sessionQuestions);
+    const questionMap = new Map(sessionQuestions.map((item) => [item.question.id, item]));
+    const submittedQuestionIds = new Set<number>();
+    const candidateAnswers = answers.map((answer) => {
+      if (
+        !answer ||
+        !Number.isInteger(answer.questionId) ||
+        !Array.isArray(answer.selectedOptionsIds) ||
+        answer.selectedOptionsIds.length === 0
+      ) {
+        throw new Error("Each question needs at least one selected option");
+      }
+      if (submittedQuestionIds.has(answer.questionId)) {
+        throw new Error(`Question ${answer.questionId} was answered more than once`);
+      }
 
-    sessionQuestions.forEach(sq => {
-      console.log(
-        "SessionQuestion:",
-        sq.id,
-        "Session:",
-        sq.session?.id,
-        "Question:",
-        sq.question?.id
-      );
+      const sessionQuestion = questionMap.get(answer.questionId);
+      if (!sessionQuestion) {
+        throw new Error(`Question ${answer.questionId} not in session`);
+      }
+
+      const validOptionIds = new Set((sessionQuestion.question.options ?? []).map((option) => option.id));
+      const selectedOptionIds = answer.selectedOptionsIds;
+      if (
+        selectedOptionIds.some((optionId) => !Number.isInteger(optionId) || !validOptionIds.has(optionId)) ||
+        new Set(selectedOptionIds).size !== selectedOptionIds.length
+      ) {
+        throw new Error(`Question ${answer.questionId} contains invalid option IDs`);
+      }
+
+      submittedQuestionIds.add(answer.questionId);
+      return answerRepo.create({ sessionQuestion, selectedOptionIds });
     });
 
-    const sqMap = new Map(sessionQuestions.map(sq => [sq.question.id, sq.question.options]));
-
-    // Create CandidateAnswer entities
-    const candidateAnswers = answers.map(a => {
-      const sq = sqMap.get(a.questionId);
-      if (!sq) throw new Error(`Question ${a.questionId} not in session`);
-
-      const sessionQuestion = sessionQuestions.find(sq => sq.question.id === a.questionId);
-
-      return answerRepo.create({ sessionQuestion: sessionQuestion, selectedOptionIds: a.selectedOptionsIds as number[] });
-    });
+    if (submittedQuestionIds.size !== sessionQuestions.length) {
+      throw new Error("Answer every question before submitting");
+    }
 
 
     // Save all answers in batch

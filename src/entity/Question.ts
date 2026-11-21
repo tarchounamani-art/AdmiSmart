@@ -46,7 +46,7 @@ export class Question {
   @OneToMany(() => QuestionOption, option => option.question, { cascade: true })
   options: QuestionOption[];
 
-  @Column()
+  @Column({ type: "int", default: 1 })
   difficulty: number;
 
   @CreateDateColumn()

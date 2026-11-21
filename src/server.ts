@@ -6,6 +6,7 @@ dotenv.config({ path: path.resolve(__dirname, "../.env"), override: true });
 import express from "express";
 import cookieParser from "cookie-parser";
 import { AppDataSource } from "./data-source";
+import { seedInitialData } from "./seed/adminSeed";
 import userRoutes from "./routes/userRoutes";
 import roleRoutes from "./routes/roleRoutes";
 import authRoutes from "./routes/authRoutes";
@@ -62,7 +63,8 @@ app.use("/AdmiSmart/test_CECRL/", testRoutes);
 
 
 AppDataSource.initialize()
-  .then(() => {
+  .then(async () => {
+    await seedInitialData();
     console.log("Data Source initialized");
 
     //  app.use("/AdmiSmart", userRoutes);

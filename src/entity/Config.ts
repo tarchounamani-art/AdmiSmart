@@ -59,7 +59,7 @@ export class Config {
 
 
   // ✅ Default false — admin activates manually
-  @Column({ default: false })
+  @Column()
   isActive: boolean;
 
   @CreateDateColumn({ type: "timestamp with time zone" })

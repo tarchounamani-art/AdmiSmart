@@ -6,7 +6,7 @@ import { authorizeRoles } from "../middleware/roleMiddleware";
 const router = Router();
 const controller = new ConfigMainController();
 
-router.post("/create", authenticateJWT, authorizeRoles(["CANDIDAT"]), controller.createConfigMain);
+router.post("/create", authenticateJWT, authorizeRoles(["ADMIN"]), controller.createConfigMain);
 router.get("/all", controller.getAllConfigMain);
 router.get("/active", controller.getActiveConfigMain);
 router.patch("/:id/activate", controller.setActiveConfigMain);

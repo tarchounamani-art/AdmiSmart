@@ -399,8 +399,24 @@ async function seed() {
   await AppDataSource.initialize();
 
   const repo = AppDataSource.getRepository(Question);
+  const existingQuestions = await repo.find({
+    where: {
+      language: Language.EN,
+      questionType: QuestionType.QCM,
+      questionCategory: TestCategory.CECRL,
+    },
+    select: ["text", "languageLevel"],
+  });
+  const questionKey = (level: Level, text: string) => `${level}:${text}`;
+  const existingKeys = new Set(
+    existingQuestions.map((question) => questionKey(question.languageLevel, question.text)),
+  );
+  let insertedCount = 0;
 
   for (const q of data) {
+    const key = questionKey(q.level, q.text);
+    if (existingKeys.has(key)) continue;
+
     const question = new Question();
     question.text = q.text;
     question.language = Language.EN;
@@ -416,9 +432,11 @@ async function seed() {
     });
 
     await repo.save(question);
+    existingKeys.add(key);
+    insertedCount++;
   }
 
-  console.log("✅ 60 EN questions inserted");
+  console.log(`${insertedCount} EN questions inserted; ${data.length - insertedCount} already existed.`);
   process.exit();
 }
 

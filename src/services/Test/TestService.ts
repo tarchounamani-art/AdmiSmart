@@ -86,7 +86,7 @@ export class TestService {
           id: pc.criterionId ?? pc.criterion?.id,
           name: pc.criterion?.name ?? null,
           description: pc.criterion?.description ?? null,
-          weight: Number(pc.weight ?? 0),
+          weight: Number(pc.criteriaWeight ?? pc.weight ?? 0),
           order: Number(pc.order ?? pc.criterion?.order ?? 0),
           isActive: pc.isActive ?? true,
         })),
@@ -119,20 +119,19 @@ export class TestService {
           QROC: 0,
           WRITING: 0,
         },
-        program: {
-          id: program.id,
-          name: program.name,
-          description: program.description ?? undefined,
-          dimensions: (program.programDimensions ?? []).map((pd: any) => ({
-            id: pd.dimensionId ?? pd.dimension?.id,
-            name: pd.dimension?.name ?? undefined,
-            weight: Number(pd.dimensionWeight ?? 0),
-            description: pd.dimension?.description ?? undefined,
-            criteria: (pd.criteria ?? []).map((pc: any) => ({
-              id: pc.criterionId ?? pc.criterion?.id,
-              name: pc.criterion?.name ?? undefined,
-              weight: Number(pc.weight ?? 0),
-              order: Number(pc.order ?? pc.criterion?.order ?? 0),
+        // The session's program snapshot, identified by names (the AI must answer with these exact names).
+        programSnapshot: {
+          name: programSnapshot.name,
+          description: programSnapshot.description,
+          dimensions: programSnapshot.dimensions.map((dimension: any) => ({
+            name: dimension.name,
+            description: dimension.description,
+            weight: dimension.weight,
+            criteria: (dimension.criteria ?? []).map((criterion: any) => ({
+              name: criterion.name,
+              description: criterion.description,
+              weight: criterion.weight,
+              order: criterion.order,
             })),
           })),
         },

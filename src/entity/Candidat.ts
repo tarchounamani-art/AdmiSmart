@@ -27,8 +27,9 @@ export class Candidat {
   user: User;
 
   /* ---------- PROFILE INFO ---------- */
+  // Candidate's area of interest (e.g. "Web development"), sent to the AI to contextualise MAIN_TEST questions.
   @Column({ type: "text", nullable: true })
-  cvUrl: string;
+  interest: string | null;
 
   @Column({ nullable: true })
   educationLevel: string;

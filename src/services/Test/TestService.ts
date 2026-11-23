@@ -14,7 +14,54 @@ import { EvaluationService } from "./EvaluationService";
 import { TestCategory } from "../../enums/TestCategory";
 import { In } from "typeorm";
 import { ConfigMain } from "../../entity/ConfigMain";
-import { mainQuestionGenerationService } from "../MainQuestionGenerationService";
+import { mainQuestionGenerationService, GeneratedQuestion } from "../MainQuestionGenerationService";
+import { aiQuestionPersistenceService } from "../AiQuestionPersistenceService";
+import { programSnapshotService } from "../ProgramSnapshotService";
+import { HttpError } from "../../utils/HttpError";
+
+/** Languages in which a MAIN_TEST can be generated. */
+const MAIN_TEST_LANGUAGES: Language[] = [Language.EN, Language.FR];
+
+/** Trimmed candidate profile value, or undefined when blank (whitespace collapsed, length capped). */
+function profileText(value: string | null | undefined, maxLength: number): string | undefined {
+  const text = (value ?? "").replace(/\s+/g, " ").trim().slice(0, maxLength);
+  return text || undefined;
+}
+
+/** Question as sent to the candidate during an active test: no isCorrect, no expectation. */
+function toCandidateQuestion(sessionQuestionId: number, order: number, question: Question) {
+  return {
+    sessionQuestionId,
+    order,
+    id: question.id,
+    text: question.text,
+    questionType: question.questionType,
+    questionCategory: question.questionCategory,
+    language: question.language,
+    languageLevel: question.languageLevel,
+    difficulty: question.difficulty,
+    isAiGenerated: question.isAiGenerated,
+    minLength: question.minLength,
+    maxLength: question.maxLength,
+    options: (question.options ?? []).map(({ id, text }) => ({ id, text })),
+  };
+}
+
+/** Maps a failure of the existing AI HTTP integration to an HTTP status (the integration itself is unchanged). */
+function toAiServiceHttpError(error: any): HttpError {
+  const message: string = error?.message ?? "unknown error";
+  if (/timed out/i.test(message)) {
+    return new HttpError(504, `The AI question service did not answer in time: ${message}`);
+  }
+  if (/fetch failed|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|socket|network/i.test(message)) {
+    return new HttpError(503, "The AI question service is unavailable. Please try again later.");
+  }
+  // Google Gemini overloaded / rate-limited (the AI service already retried and tried its fallback model).
+  if (/overloaded|high demand|UNAVAILABLE|RESOURCE_EXHAUSTED|\b(429|503)\b/i.test(message)) {
+    return new HttpError(503, "The AI provider (Google Gemini) is temporarily overloaded. Please try again in a few minutes.");
+  }
+  return new HttpError(502, `The AI question service failed to generate the test: ${message}`);
+}
 
 export class TestService {
 
@@ -31,123 +78,114 @@ export class TestService {
     }
   }
 
+  /**
+   * MAIN_TEST start, in this order:
+   *  1. validate candidate, program and active config (no DB write)
+   *  2. call the Python AI service (external HTTP call, cannot be rolled back -> done BEFORE any write)
+   *  3. validate the generated questions
+   *  4. ONE transaction: save questions + QCM options, create the session, link questions to the session.
+   * Any failure -> HttpError and nothing is left in the database (no session, no orphan question).
+   */
   private async startMainTestSession(
-    manager: any,
-    candidat: Candidat,
+    candidatUserId: number,
     language: Language,
     testCategory: TestCategory,
     programId?: number
   ) {
-    // TODO: implement MAIN_TEST logic here
-    // The CECRL-specific logic has been isolated below; this branch is intentionally kept for your custom MAIN_TEST flow.
     if (!programId) {
-      throw new Error("Program id is required for MAIN_TEST");
+      throw new HttpError(400, "Program id is required for MAIN_TEST");
     }
     if (!language) {
-      throw new Error("Language is required for MAIN_TEST");
+      throw new HttpError(400, "Language is required for MAIN_TEST");
+    }
+    if (!MAIN_TEST_LANGUAGES.includes(language)) {
+      throw new HttpError(400, `MAIN_TEST is available in ${MAIN_TEST_LANGUAGES.join(" or ")} only (received '${language}')`);
     }
 
-
-    const sessionRepo = manager.getRepository(Session);
-    const programRepo = manager.getRepository(Program);
-    const configMainRepo = manager.getRepository(ConfigMain);
-
-    const config = await configMainRepo.findOne({
-      where: { isActive: true }
+    const candidat = await AppDataSource.getRepository(Candidat).findOne({
+      where: { user: { userId: candidatUserId } },
+      relations: ["user"],
     });
-    if (!config) throw new Error("Config not found for MAIN_TEST ");
+    if (!candidat) throw new HttpError(404, "Candidat not found");
 
-    const program = await programRepo.findOne({
-      where: { id: programId },
-      relations: [
-        "programDimensions",
-        "programDimensions.dimension",
-        "programDimensions.criteria",
-        "programDimensions.criteria.criterion",
-      ],
-    });
+    const config = await AppDataSource.getRepository(ConfigMain).findOne({ where: { isActive: true } });
+    if (!config) throw new HttpError(409, "No active MAIN_TEST configuration");
 
-    if (!program) {
-      throw new Error("Program not found");
+    const questionsPerType = config.questionsPerType ?? { QCM: 0, QROC: 0, WRITING: 0 };
+    if (Object.values(questionsPerType).reduce((sum, n) => sum + Number(n ?? 0), 0) <= 0) {
+      throw new HttpError(409, "The active MAIN_TEST configuration does not request any question");
     }
 
-    const programSnapshot = {
-      id: program.id,
-      name: program.name,
-      description: program.description ?? null,
-      createdAt: program.createdAt ?? null,
-      updatedAt: program.updatedAt ?? null,
-      dimensions: (program.programDimensions ?? []).map((pd: any) => ({
-        id: pd.dimensionId ?? pd.dimension?.id,
-        name: pd.dimension?.name ?? null,
-        weight: Number(pd.dimensionWeight ?? 0),
-        description: pd.dimension?.description ?? null,
-        criteria: (pd.criteria ?? []).map((pc: any) => ({
-          id: pc.criterionId ?? pc.criterion?.id,
-          name: pc.criterion?.name ?? null,
-          description: pc.criterion?.description ?? null,
-          weight: Number(pc.criteriaWeight ?? pc.weight ?? 0),
-          order: Number(pc.order ?? pc.criterion?.order ?? 0),
-          isActive: pc.isActive ?? true,
-        })),
-      })),
-    };
+    // Full program configuration from PostgreSQL. This exact object is sent to the AI service,
+    // stored on the session (programSnapshot, JSONB) and returned: evaluation will use it, never the live tables.
+    const programSnapshot = await programSnapshotService.buildProgramSnapshot(programId);
+    programSnapshotService.assertUsableForGeneration(programSnapshot);
 
-    const session = sessionRepo.create({
-      candidat,
-      language,
-      testCategory,
-      configMain: config,
-      programSnapshot,
-      completed: false,
-      CECRL_Score: null,
-      CECRL_LEVEL: null,
-    });
-
-    this.syncSessionCecrlFromCandidate(session, candidat, language);
-
-    await sessionRepo.save(session);
-
+    // 2. External AI call - nothing has been written yet.
+    let generatedQuestions: GeneratedQuestion[];
     try {
-      const aiQuestions = await mainQuestionGenerationService.generateMainTestQuestions({
+      generatedQuestions = await mainQuestionGenerationService.generateMainTestQuestions({
         language,
-        educationalLevel: candidat.educationLevel ?? undefined,
-        interest: undefined,
+        // Personalization from the candidate profile (blank values are not sent: the AI then uses neutral defaults).
+        educationalLevel: profileText(candidat.educationLevel, 100),
+        interest: profileText(candidat.interest, 300),
         duration: config.duration,
-        questionsPerType: config.questionsPerType ?? {
-          QCM: 0,
-          QROC: 0,
-          WRITING: 0,
-        },
-        // The session's program snapshot, identified by names (the AI must answer with these exact names).
-        programSnapshot: {
-          name: programSnapshot.name,
-          description: programSnapshot.description,
-          dimensions: programSnapshot.dimensions.map((dimension: any) => ({
-            name: dimension.name,
-            description: dimension.description,
-            weight: dimension.weight,
-            criteria: (dimension.criteria ?? []).map((criterion: any) => ({
-              name: criterion.name,
-              description: criterion.description,
-              weight: criterion.weight,
-              order: criterion.order,
-            })),
-          })),
-        },
+        questionsPerType,
+        programSnapshot,
       });
-
-      if (Array.isArray(aiQuestions) && aiQuestions.length > 0) {
-        console.log("AI-generated main test questions:", aiQuestions.length);
-      }
     } catch (error: any) {
-      console.warn("Main test AI generation failed, continuing without AI-generated questions:", error.message);
+      throw toAiServiceHttpError(error);
     }
 
-    return {
-      ...session,
-      programSnapshot,
-    };
+    // 3. Validate the AI response before any write.
+    try {
+      aiQuestionPersistenceService.validate(generatedQuestions, questionsPerType);
+    } catch (error: any) {
+      throw new HttpError(502, `The AI service returned invalid questions: ${error.message}`);
+    }
+
+    // 4. Single transaction: questions + options + session + links. Any failure rolls everything back.
+    try {
+      return await AppDataSource.transaction(async (manager) => {
+        const questions = await aiQuestionPersistenceService.saveGeneratedQuestions(manager, {
+          questions: generatedQuestions,
+          language,
+          program: { id: programSnapshot.id } as Program,
+        });
+
+        const sessionRepo = manager.getRepository(Session);
+        const session = sessionRepo.create({
+          candidat,
+          language,
+          testCategory,
+          configMain: config,
+          programSnapshot,
+          completed: false,
+          CECRL_Score: null,
+          CECRL_LEVEL: null,
+        });
+        this.syncSessionCecrlFromCandidate(session, candidat, language);
+        await sessionRepo.save(session);
+
+        const links = await aiQuestionPersistenceService.attachToSession(manager, session.id, questions);
+
+        return {
+          sessionId: session.id,
+          id: session.id,
+          testCategory: session.testCategory,
+          language: session.language,
+          completed: session.completed,
+          createdAt: session.createdAt,
+          configMain: { id: config.id, version: config.version, duration: config.duration },
+          programId: programSnapshot.id,
+          programSnapshot: session.programSnapshot,
+          questions: links.map((link, index) => toCandidateQuestion(link.id, link.order, questions[index])),
+        };
+      });
+    } catch (error: any) {
+      console.error("MAIN_TEST persistence failed, transaction rolled back:", error.message);
+      throw new HttpError(500, "Could not save the generated test. Nothing was saved, please try again.");
+    }
   }
 
   private async startCecrlTestSession(
@@ -250,6 +288,12 @@ export class TestService {
 
   // Start a test session
   async startTest(candidatId: number, language: Language, testCategory: TestCategory, programId?: number) {
+    // MAIN_TEST calls an external AI service: it manages its own transaction AFTER the AI call.
+    if (testCategory === TestCategory.MAIN_TEST) {
+      return this.startMainTestSession(candidatId, language, testCategory, programId);
+    }
+
+    // CECRL: unchanged, everything in one transaction.
     return await AppDataSource.transaction(async (manager) => {
       const candidatRepo = manager.getRepository(Candidat);
 
@@ -258,10 +302,6 @@ export class TestService {
         relations: ["user"]
       });
       if (!candidat) throw new Error("Candidat not found");
-
-      if (testCategory === TestCategory.MAIN_TEST) {
-        return this.startMainTestSession(manager, candidat, language, testCategory, programId);
-      }
 
       return this.startCecrlTestSession(manager, candidat, language, testCategory);
     });
@@ -320,7 +360,65 @@ export class TestService {
     return session;
   }
 
-  // Get questions for a session
+  /**
+   * Loads a session owned by the candidate and checks its category.
+   * 404 when the session does not exist OR belongs to another candidate (existence is not disclosed).
+   */
+  private async getOwnedSession(sessionId: number, userId: number, expected: TestCategory) {
+    if (!Number.isInteger(sessionId) || sessionId <= 0) {
+      throw new HttpError(400, "Invalid session id");
+    }
+
+    const session = await AppDataSource.getRepository(Session).findOne({
+      where: { id: sessionId, candidat: { userId } },
+      relations: ["candidat"],
+    });
+    if (!session) {
+      throw new HttpError(404, "Session not found");
+    }
+    if (session.testCategory !== expected) {
+      const route = session.testCategory === TestCategory.MAIN_TEST ? "main-test" : "test_CECRL";
+      throw new HttpError(
+        400,
+        `Session ${sessionId} is a ${session.testCategory} session, not ${expected}. Use /AdmiSmart/${route}/sessions/${sessionId}/questions`
+      );
+    }
+    return session;
+  }
+
+  /**
+   * Questions assigned to the session (SessionQuestion), restricted to the expected category.
+   * Answer keys are never returned: no isCorrect, no expectation.
+   */
+  private async getSessionQuestions(sessionId: number, userId: number, category: TestCategory) {
+    const session = await this.getOwnedSession(sessionId, userId, category);
+
+    const sessionQuestions = await AppDataSource.getRepository(SessionQuestion).find({
+      where: { session: { id: sessionId }, question: { questionCategory: category } },
+      relations: ["question", "question.options"],
+      order: { order: "ASC", question: { options: { id: "ASC" } } },
+    });
+
+    return {
+      sessionId: session.id,
+      testCategory: session.testCategory,
+      language: session.language,
+      completed: session.completed,
+      questions: sessionQuestions.map((sq) => toCandidateQuestion(sq.id, sq.order, sq.question)),
+    };
+  }
+
+  // CECRL questions of a session (GET /AdmiSmart/test_CECRL/sessions/:sessionId/questions)
+  async getCecrlSessionQuestions(sessionId: number, userId: number) {
+    return this.getSessionQuestions(sessionId, userId, TestCategory.CECRL);
+  }
+
+  // MAIN_TEST questions of a session (GET /AdmiSmart/main-test/sessions/:sessionId/questions)
+  async getMainTestSessionQuestions(sessionId: number, userId: number) {
+    return this.getSessionQuestions(sessionId, userId, TestCategory.MAIN_TEST);
+  }
+
+  // Legacy CECRL endpoint (GET /AdmiSmart/test_CECRL/questions/:sessionId), kept as-is for the current frontend.
   async getQuestions(sessionId: number, userId: number) {
     await this.getCecrlSessionForAction(sessionId, userId);
 

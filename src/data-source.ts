@@ -49,7 +49,8 @@ export const AppDataSource = new DataSource({
     DimensionCriterion,
     ConfigMain,
   ],
-  migrations: ["src/migrations/*.ts"],
+  // Schema changes for production go through migrations (npm run migration:run); synchronize is dev-only.
+  migrations: [path.join(__dirname, "migrations", "*.{ts,js}")],
   subscribers: []
 });
 

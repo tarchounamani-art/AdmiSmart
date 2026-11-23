@@ -407,7 +407,7 @@ async function seed() {
     },
     select: ["text", "languageLevel"],
   });
-  const questionKey = (level: Level, text: string) => `${level}:${text}`;
+  const questionKey = (level: Level | null, text: string) => `${level}:${text}`;
   const existingKeys = new Set(
     existingQuestions.map((question) => questionKey(question.languageLevel, question.text)),
   );

@@ -3,8 +3,13 @@ import { TestService } from "../services/Test/TestService";
 import { UserService } from "../services/userService";
 import { Language } from "../enums/Language";
 import { TestCategory } from "../enums/TestCategory";
+import { HttpError } from "../utils/HttpError";
 
 const service = new TestService();
+
+/** HttpError keeps its status; any other error keeps the previous behaviour (400). */
+const sendError = (res: Response, err: any, fallbackStatus = 400) =>
+  res.status(err instanceof HttpError ? err.status : fallbackStatus).json({ error: err?.message ?? "Unexpected error" });
 
 export class TestController {
 
@@ -30,7 +35,7 @@ export class TestController {
       const session = await service.startTest(user.userId, language, testCategory, programId ? Number(programId) : undefined);
       res.json(session);
     } catch (err: any) {
-      res.status(400).json({ error: err.message });
+      sendError(res, err);
     }
   }
 
@@ -62,6 +67,34 @@ export class TestController {
       return res.json(questions);
     } catch (err: any) {
       return res.status(400).json({ error: err.message });
+    }
+  }
+
+  // GET /AdmiSmart/test_CECRL/sessions/:sessionId/questions
+  async getCecrlSessionQuestions(req: Request, res: Response) {
+    const userId = req.user?.userId;
+    if (!userId) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+
+    try {
+      return res.json(await service.getCecrlSessionQuestions(Number(req.params.sessionId), userId));
+    } catch (err: any) {
+      return sendError(res, err, 500);
+    }
+  }
+
+  // GET /AdmiSmart/main-test/sessions/:sessionId/questions
+  async getMainTestSessionQuestions(req: Request, res: Response) {
+    const userId = req.user?.userId;
+    if (!userId) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+
+    try {
+      return res.json(await service.getMainTestSessionQuestions(Number(req.params.sessionId), userId));
+    } catch (err: any) {
+      return sendError(res, err, 500);
     }
   }
 

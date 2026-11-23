@@ -15,26 +15,53 @@ import { ConfigMain } from "./ConfigMain";
 import { SessionQuestion } from "./SessionQuestion";
 import { TestCategory } from "../enums/TestCategory";
 
+/**
+ * Frozen copy of the program configuration used to generate a MAIN_TEST session.
+ * Sent to the AI service, stored on the session and used later for evaluation:
+ * never rebuilt from the current program tables.
+ */
+export interface SnapshotCriterion {
+  programId: number;
+  dimensionId: number;
+  criterionId: number;
+  /** ProgramDimensionCriterion.criteriaWeight: weight of the criterion inside its dimension for this program */
+  criteriaWeight: number;
+  order: number;
+  isActive: boolean;
+  criterion: {
+    id: number;
+    name: string;
+    description: string | null;
+    isActive: boolean;
+  };
+}
+
+export interface SnapshotProgramDimension {
+  programId: number;
+  dimensionId: number;
+  /** ProgramDimension.dimensionWeight: weight of the dimension for this program */
+  dimensionWeight: number;
+  /** Copies of dimension.name / dimension.description at snapshot time */
+  dimensionName: string;
+  dimensionDescription: string | null;
+  dimension: {
+    id: number;
+    name: string;
+    description: string | null;
+    isActive: boolean;
+    createdAt: string | null;
+    updatedAt: string | null;
+  };
+  criteria: SnapshotCriterion[];
+}
+
 export interface SessionProgramSnapshot {
   id: number;
   name: string;
-  description?: string | null;
-  createdAt?: Date | string | null;
-  updatedAt?: Date | string | null;
-  dimensions: {
-    id: number;
-    name: string;
-    weight: number;
-    description?: string | null;
-    criteria: {
-      id: number;
-      name: string;
-      description?: string | null;
-      weight: number;
-      order: number;
-      isActive: boolean;
-    }[];
-  }[];
+  description: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+  programDimensions: SnapshotProgramDimension[];
 }
 
 @Entity()

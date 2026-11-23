@@ -12,6 +12,7 @@ import roleRoutes from "./routes/roleRoutes";
 import authRoutes from "./routes/authRoutes";
 import passport from "./entity/passport";
 import testRoutes from "./routes/testRoutes";
+import mainTestRoutes from "./routes/mainTestRoutes";
 import testConfigRoutes from "./routes/ConfigRoutes";
 import configMainRoutes from "./routes/ConfigMainRoutes";
 import rubricCriterionRoutes from "./routes/rubricCriterionRoutes";
@@ -58,6 +59,7 @@ app.use("/AdmiSmart/dimensions", dimensionRoutes);
 app.use("/AdmiSmart/criteria", criterionRoutes);
 
 app.use("/AdmiSmart/test_CECRL/", testRoutes);
+app.use("/AdmiSmart/main-test", mainTestRoutes);
 
 
 

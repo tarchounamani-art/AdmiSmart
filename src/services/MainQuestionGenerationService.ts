@@ -1,4 +1,5 @@
 import { Language } from "../enums/Language";
+import { SessionProgramSnapshot } from "../entity/Session";
 
 export type MainQuestionGenerationPayload = {
     language: Language;
@@ -6,22 +7,8 @@ export type MainQuestionGenerationPayload = {
     interest?: string | null;
     duration?: number | null;
     questionsPerType?: Record<string, number>;
-    /** Program snapshot: dimensions and criteria are identified by their name. */
-    programSnapshot: {
-        name?: string | null;
-        description?: string | null;
-        dimensions?: Array<{
-            name?: string | null;
-            description?: string | null;
-            weight?: number | null;
-            criteria?: Array<{
-                name?: string | null;
-                description?: string | null;
-                weight?: number | null;
-                order?: number | null;
-            }>;
-        }>;
-    };
+    /** Full program snapshot (programDimensions shape), identical to the one stored on the session. */
+    programSnapshot: SessionProgramSnapshot;
 };
 
 export type GeneratedQuestion = {

@@ -31,8 +31,8 @@ __decorate([
 ], Candidat.prototype, "user", void 0);
 __decorate([
     (0, typeorm_1.Column)({ type: "text", nullable: true }),
-    __metadata("design:type", String)
-], Candidat.prototype, "cvUrl", void 0);
+    __metadata("design:type", Object)
+], Candidat.prototype, "interest", void 0);
 __decorate([
     (0, typeorm_1.Column)({ nullable: true }),
     __metadata("design:type", String)

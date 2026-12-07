@@ -1,6 +1,12 @@
 "use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AppDataSource = void 0;
+const dotenv_1 = __importDefault(require("dotenv"));
+const path_1 = __importDefault(require("path"));
+dotenv_1.default.config({ path: path_1.default.resolve(__dirname, "../.env"), override: true });
 require("reflect-metadata");
 const typeorm_1 = require("typeorm");
 const User_1 = require("./entity/User");
@@ -27,7 +33,7 @@ exports.AppDataSource = new typeorm_1.DataSource({
     username: process.env.DB_USERNAME || "postgres",
     password: process.env.DB_PASSWORD || "1234",
     database: process.env.DB_NAME || "admismart_db",
-    synchronize: false, // managed by migrations; do not auto-recreate dropped tables
+    synchronize: process.env.DB_SYNCHRONIZE === "true" || process.env.NODE_ENV !== "production",
     logging: true,
     entities: [
         User_1.User,
@@ -47,6 +53,7 @@ exports.AppDataSource = new typeorm_1.DataSource({
         DimensionCriterion_1.DimensionCriterion,
         ConfigMain_1.ConfigMain,
     ],
-    migrations: ["src/migrations/*.ts"],
+    // Schema changes for production go through migrations (npm run migration:run); synchronize is dev-only.
+    migrations: [path_1.default.join(__dirname, "migrations", "*.{ts,js}")],
     subscribers: []
 });

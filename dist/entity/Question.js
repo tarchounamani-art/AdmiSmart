@@ -34,8 +34,8 @@ __decorate([
     __metadata("design:type", String)
 ], Question.prototype, "language", void 0);
 __decorate([
-    (0, typeorm_1.Column)({ type: "enum", enum: Level_1.Level, enumName: "level_enum" }),
-    __metadata("design:type", String)
+    (0, typeorm_1.Column)({ type: "enum", enum: Level_1.Level, enumName: "level_enum", nullable: true }),
+    __metadata("design:type", Object)
 ], Question.prototype, "languageLevel", void 0);
 __decorate([
     (0, typeorm_1.Column)({ type: "enum", enum: QuestionType_1.QuestionType, enumName: "question_type_enum" }),
@@ -55,9 +55,37 @@ __decorate([
     __metadata("design:type", Array)
 ], Question.prototype, "options", void 0);
 __decorate([
-    (0, typeorm_1.Column)(),
+    (0, typeorm_1.Column)({ type: "int", default: 1 }),
     __metadata("design:type", Number)
 ], Question.prototype, "difficulty", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ default: false }),
+    __metadata("design:type", Boolean)
+], Question.prototype, "isAiGenerated", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: "text", nullable: true }),
+    __metadata("design:type", Object)
+], Question.prototype, "expectation", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: "int", nullable: true }),
+    __metadata("design:type", Object)
+], Question.prototype, "minLength", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: "int", nullable: true }),
+    __metadata("design:type", Object)
+], Question.prototype, "maxLength", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: "varchar", nullable: true }),
+    __metadata("design:type", Object)
+], Question.prototype, "recordingMode", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: "int", nullable: true }),
+    __metadata("design:type", Object)
+], Question.prototype, "minDurationSeconds", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: "int", nullable: true }),
+    __metadata("design:type", Object)
+], Question.prototype, "maxDurationSeconds", void 0);
 __decorate([
     (0, typeorm_1.CreateDateColumn)(),
     __metadata("design:type", Date)

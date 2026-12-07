@@ -34,7 +34,13 @@ export const authenticateJWT = async  (
       process.env.JWT_SECRET || "default_secret"
     ) as TokenPayload;
 
-    req.user = decoded;
+    const rawUserId = (decoded as any).userId ?? (decoded as any).id ?? (decoded as any).sub;
+    const userId = Number(rawUserId);
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return res.status(401).json({ message: "Invalid authenticated user" });
+    }
+
+    req.user = { ...decoded, userId, role: String((decoded as any).role ?? "") };
 
     next();
 

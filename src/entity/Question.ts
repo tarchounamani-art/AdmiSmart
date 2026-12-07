@@ -66,6 +66,15 @@ export class Question {
   @Column({ type: "int", nullable: true })
   maxLength: number | null;
 
+  @Column({ type: "varchar", nullable: true })
+  recordingMode: "AUDIO" | "VIDEO" | null;
+
+  @Column({ type: "int", nullable: true })
+  minDurationSeconds: number | null;
+
+  @Column({ type: "int", nullable: true })
+  maxDurationSeconds: number | null;
+
   @CreateDateColumn()
   createdAt: Date;
 

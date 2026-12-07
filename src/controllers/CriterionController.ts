@@ -67,4 +67,14 @@ export class CriterionController {
             res.status(status).json({ error: err.message });
         }
     }
+
+    async deleteCriterion(req: Request, res: Response) {
+        try {
+            const result = await service.deleteCriterion(Number(req.params.id));
+            res.json(result);
+        } catch (err: any) {
+            const status = err.message === "Criterion not found" ? 404 : 400;
+            res.status(status).json({ error: err.message });
+        }
+    }
 }

@@ -14,6 +14,7 @@ import { Config } from "./Config";
 import { ConfigMain } from "./ConfigMain";
 import { SessionQuestion } from "./SessionQuestion";
 import { TestCategory } from "../enums/TestCategory";
+import { SessionStatus } from "../enums/SessionStatus";
 
 /**
  * Frozen copy of the program configuration used to generate a MAIN_TEST session.
@@ -96,6 +97,23 @@ export class Session {
 
   @Column({ type: "boolean", default: false })
   completed: boolean;
+
+  @Column({
+    type: "enum",
+    enum: SessionStatus,
+    enumName: "session_status_enum",
+    default: SessionStatus.IN_PROGRESS,
+  })
+  status: SessionStatus;
+
+  @Column({ type: "timestamp with time zone", nullable: true })
+  startedAt: Date | null;
+
+  @Column({ type: "timestamp with time zone", nullable: true })
+  expiresAt: Date | null;
+
+  @Column({ type: "timestamp with time zone", nullable: true })
+  abandonedAt: Date | null;
 
 
   @Column({ type: "float", nullable: true })

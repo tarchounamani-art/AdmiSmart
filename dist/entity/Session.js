@@ -18,6 +18,7 @@ const Config_1 = require("./Config");
 const ConfigMain_1 = require("./ConfigMain");
 const SessionQuestion_1 = require("./SessionQuestion");
 const TestCategory_1 = require("../enums/TestCategory");
+const SessionStatus_1 = require("../enums/SessionStatus");
 let Session = class Session {
 };
 exports.Session = Session;
@@ -60,6 +61,27 @@ __decorate([
     (0, typeorm_1.Column)({ type: "boolean", default: false }),
     __metadata("design:type", Boolean)
 ], Session.prototype, "completed", void 0);
+__decorate([
+    (0, typeorm_1.Column)({
+        type: "enum",
+        enum: SessionStatus_1.SessionStatus,
+        enumName: "session_status_enum",
+        default: SessionStatus_1.SessionStatus.IN_PROGRESS,
+    }),
+    __metadata("design:type", String)
+], Session.prototype, "status", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: "timestamp with time zone", nullable: true }),
+    __metadata("design:type", Object)
+], Session.prototype, "startedAt", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: "timestamp with time zone", nullable: true }),
+    __metadata("design:type", Object)
+], Session.prototype, "expiresAt", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: "timestamp with time zone", nullable: true }),
+    __metadata("design:type", Object)
+], Session.prototype, "abandonedAt", void 0);
 __decorate([
     (0, typeorm_1.Column)({ type: "float", nullable: true }),
     __metadata("design:type", Object)

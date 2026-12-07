@@ -67,5 +67,15 @@ class ProgramController {
             res.status(status).json({ error: err.message });
         }
     }
+    async deleteProgram(req, res) {
+        try {
+            const result = await service.deleteProgram(Number(req.params.id));
+            res.json(result);
+        }
+        catch (err) {
+            const status = err.message === "Program not found" ? 404 : 409;
+            res.status(status).json({ error: err.message });
+        }
+    }
 }
 exports.ProgramController = ProgramController;

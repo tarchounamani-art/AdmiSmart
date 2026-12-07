@@ -5,6 +5,7 @@ import { Dimension } from "../entity/Dimension";
 import { ProgramDimension } from "../entity/ProgramDimension";
 import { Criterion } from "../entity/Criterion";
 import { ProgramDimensionCriterion } from "../entity/ProgramDimensionCriterion";
+import { Question } from "../entity/Question";
 
 
 /** Repositories bound to a transaction manager: create/update are all-or-nothing. */
@@ -141,6 +142,23 @@ export class ProgramService {
                 "programDimensions.criteria.criterion",
             ],
         });
+    }
+
+    async deleteProgram(id: number) {
+        const [program, hasQuestions] = await Promise.all([
+            AppDataSource.getRepository(Program).findOneBy({ id }),
+            AppDataSource.getRepository(Question).exist({ where: { program: { id } } }),
+        ]);
+
+        if (!program) {
+            throw new Error("Program not found");
+        }
+        if (hasQuestions) {
+            throw new Error("This program is used by questions and cannot be deleted");
+        }
+
+        await AppDataSource.getRepository(Program).delete(id);
+        return { message: "Program deleted successfully" };
     }
 
     async getProgramById(id: number) {

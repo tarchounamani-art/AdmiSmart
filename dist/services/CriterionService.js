@@ -57,5 +57,13 @@ class CriterionService {
         criterionRepo.merge(criterion, data);
         return await criterionRepo.save(criterion);
     }
+    async deleteCriterion(id) {
+        const criterionRepo = data_source_1.AppDataSource.getRepository(Criterion_1.Criterion);
+        const result = await criterionRepo.delete(id);
+        if (!result.affected) {
+            throw new Error("Criterion not found");
+        }
+        return { message: "Criterion deleted successfully" };
+    }
 }
 exports.CriterionService = CriterionService;

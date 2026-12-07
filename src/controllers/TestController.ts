@@ -4,6 +4,7 @@ import { UserService } from "../services/userService";
 import { Language } from "../enums/Language";
 import { TestCategory } from "../enums/TestCategory";
 import { HttpError } from "../utils/HttpError";
+import { candidateAnswerMediaService } from "../services/Test/CandidateAnswerMediaService";
 
 const service = new TestService();
 
@@ -36,6 +37,17 @@ export class TestController {
       res.json(session);
     } catch (err: any) {
       sendError(res, err);
+    }
+  }
+
+  async getCandidateProfile(req: Request, res: Response) {
+    const userId = req.user?.userId;
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
+    try {
+      return res.json(await service.getCandidateProfile(userId));
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message ?? "Failed to fetch candidate profile" });
     }
   }
 
@@ -95,6 +107,140 @@ export class TestController {
       return res.json(await service.getMainTestSessionQuestions(Number(req.params.sessionId), userId));
     } catch (err: any) {
       return sendError(res, err, 500);
+    }
+  }
+
+  async getSessionStatus(req: Request, res: Response) {
+    const userId = req.user?.userId;
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
+    try {
+      const session = await service.getSessionStatus(Number(req.params.sessionId), userId);
+      return res.json(session);
+    } catch (err: any) {
+      return sendError(res, err, 500);
+    }
+  }
+
+  async saveSessionProgress(req: Request, res: Response) {
+    const userId = req.user?.userId;
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
+    try {
+      const result = await service.saveSessionProgress(
+        Number(req.params.sessionId),
+        userId,
+        Array.isArray(req.body.answers) ? req.body.answers : [],
+      );
+      return res.json(result);
+    } catch (err: any) {
+      return sendError(res, err, 400);
+    }
+  }
+
+  async abandonSession(req: Request, res: Response) {
+    const userId = req.user?.userId;
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
+    try {
+      const result = await service.abandonSession(
+        Number(req.params.sessionId),
+        userId,
+        Array.isArray(req.body.answers) ? req.body.answers : [],
+      );
+      return res.json(result);
+    } catch (err: any) {
+      return sendError(res, err, 400);
+    }
+  }
+
+  async completeMainTestSession(req: Request, res: Response) {
+    const userId = req.user?.userId;
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
+    try {
+      return res.json(await service.completeMainTestSession(Number(req.params.sessionId), userId));
+    } catch (error: unknown) {
+      return sendError(res, error, 400);
+    }
+  }
+
+  async retryMainTestSessionQuestionTranscription(req: Request, res: Response) {
+    const userId = req.user?.userId;
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
+    try {
+      return res.json(await candidateAnswerMediaService.retryTranscription(
+        Number(req.params.sessionId),
+        Number(req.params.sessionQuestionId),
+        userId,
+      ));
+    } catch (error: unknown) {
+      if (error instanceof HttpError) {
+        return res.status(error.status).json({ error: error.message });
+      }
+      return res.status(500).json({ error: "Unable to retry transcription" });
+    }
+  }
+
+  async uploadMainTestSessionQuestionMedia(req: Request, res: Response) {
+    const userId = req.user?.userId;
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
+    try {
+      const result = await candidateAnswerMediaService.upload(
+        Number(req.params.sessionId),
+        Number(req.params.sessionQuestionId),
+        userId,
+        req.file,
+        {
+          mediaType: req.body?.mediaType,
+          mediaDuration: req.body?.mediaDuration,
+        },
+      );
+      return res.status(201).json(result);
+    } catch (error: unknown) {
+      if (error instanceof HttpError) {
+        return res.status(error.status).json({ error: error.message });
+      }
+
+      console.error("Candidate media upload failed:", error);
+      return res.status(500).json({ error: "Unable to store the media recording" });
+    }
+  }
+
+  async getMainTestSessionQuestionMedia(req: Request, res: Response) {
+    const userId = req.user?.userId;
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
+    try {
+      const media = await candidateAnswerMediaService.getForCandidate(
+        Number(req.params.sessionId),
+        Number(req.params.sessionQuestionId),
+        userId,
+      );
+
+      res.setHeader("Content-Type", media.mimeType);
+      res.setHeader("Content-Disposition", "inline; filename=recording");
+      res.setHeader("Cache-Control", "private, no-store");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+
+      return res.sendFile(media.filePath, (error) => {
+        if (!error) return;
+        if (res.headersSent) {
+          res.destroy(error);
+          return;
+        }
+        console.error("Candidate media playback failed:", error);
+        res.status(500).json({ error: "Unable to play the media recording" });
+      });
+    } catch (error: unknown) {
+      if (error instanceof HttpError) {
+        return res.status(error.status).json({ error: error.message });
+      }
+
+      console.error("Candidate media retrieval failed:", error);
+      return res.status(500).json({ error: "Unable to retrieve the media recording" });
     }
   }
 

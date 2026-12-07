@@ -73,4 +73,13 @@ export class DimensionService {
         dimensionRepo.merge(dimension, data);
         return await dimensionRepo.save(dimension);
     }
+
+    async deleteDimension(id: number) {
+        const dimensionRepo = AppDataSource.getRepository(Dimension);
+        const result = await dimensionRepo.delete(id);
+        if (!result.affected) {
+            throw new Error("Dimension not found");
+        }
+        return { message: "Dimension deleted successfully" };
+    }
 }

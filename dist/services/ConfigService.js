@@ -16,14 +16,6 @@ class ConfigService {
             throw new Error(`Invalid language: ${lang}`);
         return Language_1.Language[lang];
     }
-    // ✅ Auto-increment version per language + testCategory
-    async getNextVersion(language) {
-        const latest = await this.repo.findOne({
-            where: { language },
-            order: { version: "DESC" },
-        });
-        return latest ? latest.version + 1 : 1;
-    }
     // Create a new config
     async createConfig(createdBy, configData) {
         const user = await userService_1.UserService.getUserByID(createdBy.userId);
@@ -33,7 +25,6 @@ class ConfigService {
         if (!configData.language)
             throw new Error("Language is required");
         const Enum = this.parse(configData.language);
-        const nextVersion = await this.getNextVersion(Enum);
         if (!configData.questionsPerLevel)
             throw new Error("questionsPerLevel is required");
         if (!configData.levelWeights)
@@ -42,17 +33,27 @@ class ConfigService {
             throw new Error("levelPercentageThresholds is required");
         if (!configData.duration || configData.duration <= 0)
             throw new Error("Duration must be greater than 0");
-        const config = this.repo.create({
-            ...configData,
-            language: Enum,
-            version: nextVersion,
-            createdBy: user
+        return this.dataSource.transaction(async (manager) => {
+            const repo = manager.getRepository(Config_1.Config);
+            const configsForLanguage = await repo.find({
+                where: { language: Enum },
+                order: { id: "ASC" },
+                lock: { mode: "pessimistic_write" },
+            });
+            await repo.update({ language: Enum }, { isActive: false });
+            const config = repo.create({
+                ...configData,
+                language: Enum,
+                version: configsForLanguage.reduce((maxVersion, config) => Math.max(maxVersion, config.version), 0) + 1,
+                createdBy: user,
+                isActive: true,
+            });
+            return repo.save(config);
         });
-        return this.repo.save(config);
     }
     // Fetch all configs
     async getAllConfigs() {
-        return this.repo.find({ relations: ["createdBy"] });
+        return this.repo.find({ relations: ["createdBy"], order: { isActive: "DESC", id: "DESC" } });
     }
     // Fetch active config by  string
     async getActiveConfig(lang) {
@@ -64,7 +65,30 @@ class ConfigService {
     }
     // Activate / deactivate a config
     async setActive(configId, isActive) {
-        await this.repo.update({ id: configId }, { isActive });
+        return this.dataSource.transaction(async (manager) => {
+            const repo = manager.getRepository(Config_1.Config);
+            const config = await repo.findOneBy({ id: configId });
+            if (!config)
+                return "not-found";
+            const configsForLanguage = await repo.find({
+                where: { language: config.language },
+                order: { id: "ASC" },
+                lock: { mode: "pessimistic_write" },
+            });
+            const currentConfig = configsForLanguage.find(({ id }) => id === configId);
+            if (!currentConfig)
+                return "not-found";
+            if (isActive) {
+                await repo.update({ language: config.language }, { isActive: false });
+                await repo.update({ id: configId }, { isActive: true });
+                return "updated";
+            }
+            const activeCount = configsForLanguage.filter(({ isActive: active }) => active).length;
+            if (currentConfig.isActive && activeCount <= 1)
+                return "last-active";
+            await repo.update({ id: configId }, { isActive: false });
+            return "updated";
+        });
     }
 }
 exports.ConfigService = ConfigService;

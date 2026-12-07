@@ -66,7 +66,7 @@ __decorate([
     __metadata("design:type", Number)
 ], Config.prototype, "version", void 0);
 __decorate([
-    (0, typeorm_1.Column)({ default: false }),
+    (0, typeorm_1.Column)(),
     __metadata("design:type", Boolean)
 ], Config.prototype, "isActive", void 0);
 __decorate([

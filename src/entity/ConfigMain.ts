@@ -2,11 +2,15 @@ import {
     Column,
     CreateDateColumn,
     Entity,
+    JoinColumn,
     ManyToOne,
     PrimaryGeneratedColumn,
     UpdateDateColumn,
 } from "typeorm";
 import { User } from "./User";
+import { MediaType } from "../enums/MediaType";
+import { Language } from "../enums/Language";
+import { Program } from "./Program";
 
 @Entity()
 export class ConfigMain {
@@ -23,6 +27,25 @@ export class ConfigMain {
 
     @Column({ type: "text", nullable: true })
     questionsPrompt?: string;
+
+    @Column({ type: "text", nullable: true })
+    mediaQuestionPrompt?: string;
+
+    @Column({ type: "enum", enum: Language, enumName: "language_enum", nullable: true })
+    language?: Language;
+
+    @ManyToOne(() => Program, { nullable: true, eager: true })
+    @JoinColumn({ name: "programId" })
+    program?: Program;
+
+    @Column({ type: "varchar", default: MediaType.VIDEO })
+    mediaType: MediaType;
+
+    @Column({ type: "int", default: 10 })
+    minDurationSeconds: number;
+
+    @Column({ type: "int", default: 120 })
+    maxDurationSeconds: number;
 
     @ManyToOne(() => User, { nullable: true, eager: true })
     createdBy?: User;

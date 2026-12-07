@@ -12,6 +12,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.CandidateAnswer = void 0;
 const typeorm_1 = require("typeorm");
 const SessionQuestion_1 = require("./SessionQuestion");
+const MediaType_1 = require("../enums/MediaType");
+const TranscriptionStatus_1 = require("../enums/TranscriptionStatus");
 let CandidateAnswer = class CandidateAnswer {
 };
 exports.CandidateAnswer = CandidateAnswer;
@@ -35,6 +37,48 @@ __decorate([
     (0, typeorm_1.Column)({ type: "boolean", nullable: true }),
     __metadata("design:type", Boolean)
 ], CandidateAnswer.prototype, "isCorrect", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: "text", nullable: true }),
+    __metadata("design:type", Object)
+], CandidateAnswer.prototype, "mediaUrl", void 0);
+__decorate([
+    (0, typeorm_1.Column)({
+        type: "enum",
+        enum: MediaType_1.MediaType,
+        enumName: "candidate_answer_media_type_enum",
+        nullable: true,
+    }),
+    __metadata("design:type", Object)
+], CandidateAnswer.prototype, "mediaType", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: "text", nullable: true }),
+    __metadata("design:type", Object)
+], CandidateAnswer.prototype, "mimeType", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: "float", nullable: true }),
+    __metadata("design:type", Object)
+], CandidateAnswer.prototype, "mediaDuration", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: "text", nullable: true }),
+    __metadata("design:type", Object)
+], CandidateAnswer.prototype, "transcription", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: "float", nullable: true }),
+    __metadata("design:type", Object)
+], CandidateAnswer.prototype, "transcriptionPrecision", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: "jsonb", nullable: true }),
+    __metadata("design:type", Object)
+], CandidateAnswer.prototype, "aiEvaluation", void 0);
+__decorate([
+    (0, typeorm_1.Column)({
+        type: "enum",
+        enum: TranscriptionStatus_1.TranscriptionStatus,
+        enumName: "candidate_answer_transcription_status_enum",
+        nullable: true,
+    }),
+    __metadata("design:type", Object)
+], CandidateAnswer.prototype, "transcriptionStatus", void 0);
 __decorate([
     (0, typeorm_1.CreateDateColumn)({ type: "timestamp with time zone" }),
     __metadata("design:type", Date)

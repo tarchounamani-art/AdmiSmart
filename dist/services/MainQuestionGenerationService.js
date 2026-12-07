@@ -7,7 +7,7 @@ class MainQuestionGenerationService {
     }
     async generateMainTestQuestions(payload) {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 60000);
+        const timeoutId = setTimeout(() => controller.abort(), 300000);
         try {
             const response = await fetch(this.apiUrl, {
                 method: "POST",
@@ -29,7 +29,7 @@ class MainQuestionGenerationService {
         }
         catch (error) {
             if (error?.name === "AbortError") {
-                throw new Error("AI service request timed out after 60 seconds");
+                throw new Error("AI service request timed out after 300 seconds");
             }
             throw new Error(error?.message || "AI generation request failed");
         }

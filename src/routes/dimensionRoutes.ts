@@ -48,4 +48,11 @@ router.patch(
     controller.updateDimension
 );
 
+router.delete(
+    "/:id",
+    authenticateJWT,
+    authorizeRoles(["ADMIN"]),
+    controller.deleteDimension
+);
+
 export default router;

@@ -13,6 +13,7 @@ router.get("/:id", UserController.getUserById);
 router.patch("/:id", UserController.updateUser);
 */
 router.post("/create", authMiddleware_1.authenticateJWT, (0, roleMiddleware_1.authorizeRoles)(["ADMIN", "CANDIDAT"]), UserController_1.UserController.createUser);
+router.get("/profile", authMiddleware_1.authenticateJWT, (0, roleMiddleware_1.authorizeRoles)(["CANDIDAT"]), UserController_1.UserController.getCandidateProfile);
 router.get("/", authMiddleware_1.authenticateJWT, (0, roleMiddleware_1.authorizeRoles)(["ADMIN", "CANDIDAT"]), UserController_1.UserController.getAllUsers);
 router.get("/role/:id", authMiddleware_1.authenticateJWT, (0, roleMiddleware_1.authorizeRoles)(["ADMIN"]), UserController_1.UserController.getAllUsersByRole);
 router.get("/:id", authMiddleware_1.authenticateJWT, UserController_1.UserController.getUserById);

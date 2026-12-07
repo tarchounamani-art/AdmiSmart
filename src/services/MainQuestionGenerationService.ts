@@ -7,12 +7,13 @@ export type MainQuestionGenerationPayload = {
     interest?: string | null;
     duration?: number | null;
     questionsPerType?: Record<string, number>;
+    mediaQuestionPrompt?: string | null;
     /** Full program snapshot (programDimensions shape), identical to the one stored on the session. */
     programSnapshot: SessionProgramSnapshot;
 };
 
 export type GeneratedQuestion = {
-    type: "QCM" | "QROC" | "WRITING";
+    type: "QCM" | "QROC" | "WRITING" | "MEDIA";
     question: string;
     /** QCM: the 4 choices shown to the candidate. QROC: accepted short answers (for grading, not shown). WRITING: [] */
     options: string[];
@@ -23,6 +24,9 @@ export type GeneratedQuestion = {
     /** WRITING only (always present): expected answer length in words */
     minLength?: number;
     maxLength?: number;
+    recordingMode?: "AUDIO" | "VIDEO";
+    minDurationSeconds?: number;
+    maxDurationSeconds?: number;
 };
 
 export class MainQuestionGenerationService {

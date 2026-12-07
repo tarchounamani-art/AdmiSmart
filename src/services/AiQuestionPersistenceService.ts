@@ -8,7 +8,7 @@ import { QuestionType } from "../enums/QuestionType";
 import { TestCategory } from "../enums/TestCategory";
 import { GeneratedQuestion } from "./MainQuestionGenerationService";
 
-const AI_QUESTION_TYPES = [QuestionType.QCM, QuestionType.QROC, QuestionType.WRITING] as const;
+const AI_QUESTION_TYPES = [QuestionType.QCM, QuestionType.QROC, QuestionType.WRITING, QuestionType.MEDIA] as const;
 type AiQuestionType = (typeof AI_QUESTION_TYPES)[number];
 
 export class AiQuestionValidationError extends Error {
@@ -103,6 +103,28 @@ export class AiQuestionPersistenceService {
                     issues.push(`${label}: minLength is greater than maxLength`);
                 }
             }
+
+            if (type === QuestionType.MEDIA) {
+                if (!normalise(q.expectation)) {
+                    issues.push(`${label}: MEDIA expectation is missing`);
+                }
+                if (q.recordingMode !== "AUDIO" && q.recordingMode !== "VIDEO") {
+                    issues.push(`${label}: MEDIA recordingMode must be AUDIO or VIDEO`);
+                }
+                if (!Number.isInteger(q.minDurationSeconds) || (q.minDurationSeconds ?? 0) <= 0) {
+                    issues.push(`${label}: MEDIA minDurationSeconds must be a positive integer`);
+                }
+                if (!Number.isInteger(q.maxDurationSeconds) || (q.maxDurationSeconds ?? 0) <= 0) {
+                    issues.push(`${label}: MEDIA maxDurationSeconds must be a positive integer`);
+                }
+                if (
+                    q.minDurationSeconds != null
+                    && q.maxDurationSeconds != null
+                    && (q.minDurationSeconds > q.maxDurationSeconds || q.maxDurationSeconds > 3600)
+                ) {
+                    issues.push(`${label}: MEDIA duration range must be ordered and no longer than one hour`);
+                }
+            }
         });
 
         if (expectedCounts) {
@@ -142,6 +164,8 @@ export class AiQuestionPersistenceService {
                     expectation = normalise(generated.expectation) || null;
                 } else if (type === QuestionType.QROC) {
                     expectation = buildQrocExpectation(input.language, correctAnswer || options[0], options);
+                } else if (type === QuestionType.MEDIA) {
+                    expectation = normalise(generated.expectation) || null;
                 }
 
                 const question = await questionRepo.save(
@@ -156,6 +180,9 @@ export class AiQuestionPersistenceService {
                         expectation,
                         minLength: type === QuestionType.WRITING ? generated.minLength ?? null : null,
                         maxLength: type === QuestionType.WRITING ? generated.maxLength ?? null : null,
+                        recordingMode: type === QuestionType.MEDIA ? generated.recordingMode ?? null : null,
+                        minDurationSeconds: type === QuestionType.MEDIA ? generated.minDurationSeconds ?? null : null,
+                        maxDurationSeconds: type === QuestionType.MEDIA ? generated.maxDurationSeconds ?? null : null,
                     })
                 );
 

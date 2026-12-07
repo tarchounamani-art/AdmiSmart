@@ -67,4 +67,14 @@ export class DimensionController {
             res.status(status).json({ error: err.message });
         }
     }
+
+    async deleteDimension(req: Request, res: Response) {
+        try {
+            const result = await service.deleteDimension(Number(req.params.id));
+            res.json(result);
+        } catch (err: any) {
+            const status = err.message === "Dimension not found" ? 404 : 400;
+            res.status(status).json({ error: err.message });
+        }
+    }
 }

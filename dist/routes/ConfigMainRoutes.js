@@ -6,7 +6,7 @@ const authMiddleware_1 = require("../middleware/authMiddleware");
 const roleMiddleware_1 = require("../middleware/roleMiddleware");
 const router = (0, express_1.Router)();
 const controller = new ConfigMainController_1.ConfigMainController();
-router.post("/create", authMiddleware_1.authenticateJWT, (0, roleMiddleware_1.authorizeRoles)(["CANDIDAT"]), controller.createConfigMain);
+router.post("/create", authMiddleware_1.authenticateJWT, (0, roleMiddleware_1.authorizeRoles)(["ADMIN"]), controller.createConfigMain);
 router.get("/all", controller.getAllConfigMain);
 router.get("/active", controller.getActiveConfigMain);
 router.patch("/:id/activate", controller.setActiveConfigMain);

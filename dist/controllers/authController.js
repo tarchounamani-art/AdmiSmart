@@ -168,6 +168,6 @@ AuthController.login = async (req, res) => {
     }
 };
 AuthController.logout = async (_req, res) => {
-    res.clearCookie("token");
+    res.clearCookie("token", { path: "/" });
     res.json({ message: "Logged out successfully" });
 };

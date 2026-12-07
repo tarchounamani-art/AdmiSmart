@@ -12,6 +12,9 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.ConfigMain = void 0;
 const typeorm_1 = require("typeorm");
 const User_1 = require("./User");
+const MediaType_1 = require("../enums/MediaType");
+const Language_1 = require("../enums/Language");
+const Program_1 = require("./Program");
 let ConfigMain = class ConfigMain {
 };
 exports.ConfigMain = ConfigMain;
@@ -31,6 +34,31 @@ __decorate([
     (0, typeorm_1.Column)({ type: "text", nullable: true }),
     __metadata("design:type", String)
 ], ConfigMain.prototype, "questionsPrompt", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: "text", nullable: true }),
+    __metadata("design:type", String)
+], ConfigMain.prototype, "mediaQuestionPrompt", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: "enum", enum: Language_1.Language, enumName: "language_enum", nullable: true }),
+    __metadata("design:type", String)
+], ConfigMain.prototype, "language", void 0);
+__decorate([
+    (0, typeorm_1.ManyToOne)(() => Program_1.Program, { nullable: true, eager: true }),
+    (0, typeorm_1.JoinColumn)({ name: "programId" }),
+    __metadata("design:type", Program_1.Program)
+], ConfigMain.prototype, "program", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: "varchar", default: MediaType_1.MediaType.VIDEO }),
+    __metadata("design:type", String)
+], ConfigMain.prototype, "mediaType", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: "int", default: 10 }),
+    __metadata("design:type", Number)
+], ConfigMain.prototype, "minDurationSeconds", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: "int", default: 120 }),
+    __metadata("design:type", Number)
+], ConfigMain.prototype, "maxDurationSeconds", void 0);
 __decorate([
     (0, typeorm_1.ManyToOne)(() => User_1.User, { nullable: true, eager: true }),
     __metadata("design:type", User_1.User)

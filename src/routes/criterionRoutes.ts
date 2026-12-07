@@ -48,4 +48,11 @@ router.patch(
     controller.updateCriterion
 );
 
+router.delete(
+    "/:id",
+    authenticateJWT,
+    authorizeRoles(["ADMIN"]),
+    controller.deleteCriterion
+);
+
 export default router;

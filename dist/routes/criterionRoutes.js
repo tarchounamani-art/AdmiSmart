@@ -12,4 +12,5 @@ router.get("/by-name", authMiddleware_1.authenticateJWT, (0, roleMiddleware_1.au
 router.get("/:id/program-dimensions", authMiddleware_1.authenticateJWT, (0, roleMiddleware_1.authorizeRoles)(["ADMIN", "CANDIDAT"]), controller.getProgramDimensionsForCriterion);
 router.get("/:id", authMiddleware_1.authenticateJWT, (0, roleMiddleware_1.authorizeRoles)(["ADMIN", "CANDIDAT"]), controller.getCriterionById);
 router.patch("/:id", authMiddleware_1.authenticateJWT, (0, roleMiddleware_1.authorizeRoles)(["ADMIN"]), controller.updateCriterion);
+router.delete("/:id", authMiddleware_1.authenticateJWT, (0, roleMiddleware_1.authorizeRoles)(["ADMIN"]), controller.deleteCriterion);
 exports.default = router;

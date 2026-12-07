@@ -18,6 +18,10 @@ import { mainQuestionGenerationService, GeneratedQuestion } from "../MainQuestio
 import { aiQuestionPersistenceService } from "../AiQuestionPersistenceService";
 import { programSnapshotService } from "../ProgramSnapshotService";
 import { HttpError } from "../../utils/HttpError";
+import { SessionStatus } from "../../enums/SessionStatus";
+import { sessionLifecycleService, SessionProgressAnswer } from "../SessionLifecycleService";
+import { stat } from "fs/promises";
+import { getCandidateMediaFilePath, getMediaMimeInfo } from "../../utils/candidateAnswerMediaStorage";
 
 /** Languages in which a MAIN_TEST can be generated. */
 const MAIN_TEST_LANGUAGES: Language[] = [Language.EN, Language.FR];
@@ -29,7 +33,14 @@ function profileText(value: string | null | undefined, maxLength: number): strin
 }
 
 /** Question as sent to the candidate during an active test: no isCorrect, no expectation. */
-function toCandidateQuestion(sessionQuestionId: number, order: number, question: Question) {
+function toCandidateQuestion(
+  sessionQuestionId: number,
+  order: number,
+  question: Question,
+  selectedOptionIds: number[] = [],
+  textAnswer?: string,
+  mediaConfig?: ConfigMain | null,
+) {
   return {
     sessionQuestionId,
     order,
@@ -41,8 +52,16 @@ function toCandidateQuestion(sessionQuestionId: number, order: number, question:
     languageLevel: question.languageLevel,
     difficulty: question.difficulty,
     isAiGenerated: question.isAiGenerated,
+    selectedOptionIds,
+    textAnswer: textAnswer ?? null,
     minLength: question.minLength,
     maxLength: question.maxLength,
+    recordingConfig: question.questionType === QuestionType.MEDIA ? {
+      mode: mediaConfig?.mediaType ?? question.recordingMode ?? "AUDIO",
+      minDurationSeconds: mediaConfig?.minDurationSeconds ?? question.minDurationSeconds ?? 10,
+      maxDurationSeconds: mediaConfig?.maxDurationSeconds ?? question.maxDurationSeconds ?? 120,
+    } : undefined,
+    instructions: question.questionType === QuestionType.MEDIA ? mediaConfig?.mediaQuestionPrompt ?? null : undefined,
     options: (question.options ?? []).map(({ id, text }) => ({ id, text })),
   };
 }
@@ -65,26 +84,47 @@ function toAiServiceHttpError(error: any): HttpError {
 
 export class TestService {
 
-  private syncSessionCecrlFromCandidate(session: Session, candidat: Candidat, language: Language) {
-    if (language === Language.EN) {
-      session.CECRL_Score = candidat.CECRL_EN_SCORE ?? null;
-      session.CECRL_LEVEL = candidat.CECRL_EN_LEVEL ?? null;
-      return;
+  private async getFallbackQuestions(
+    programId: number,
+    language: Language,
+    questionsPerType: Record<string, number>,
+  ): Promise<Question[] | null> {
+    const questionPool = await AppDataSource.getRepository(Question).find({
+      where: {
+        language,
+        questionCategory: TestCategory.MAIN_TEST,
+        isAiGenerated: true,
+        program: { id: programId },
+      },
+      relations: { options: true },
+      order: { id: "DESC" },
+    });
+    const selectedQuestions: Question[] = [];
+
+    for (const [type, rawCount] of Object.entries(questionsPerType)) {
+      const count = Number(rawCount ?? 0);
+      if (count <= 0) continue;
+
+      const matchingQuestions = questionPool.filter((question) => question.questionType === type);
+      if (matchingQuestions.length < count) return null;
+      selectedQuestions.push(...matchingQuestions.slice(0, count));
     }
 
-    if (language === Language.FR) {
-      session.CECRL_Score = candidat.CECRL_FR_SCORE ?? null;
-      session.CECRL_LEVEL = candidat.CECRL_FR_LEVEL ?? null;
-    }
+    return selectedQuestions;
+  }
+
+  private initializeSessionCecrlResult(session: Session) {
+    session.CECRL_Score = null;
+    session.CECRL_LEVEL = null;
   }
 
   /**
    * MAIN_TEST start, in this order:
    *  1. validate candidate, program and active config (no DB write)
-   *  2. call the Python AI service (external HTTP call, cannot be rolled back -> done BEFORE any write)
-   *  3. validate the generated questions
+    *  2. call the Python AI service; if generation/validation fails, use a compatible prior question set
+    *  3. validate the generated questions before any writes
    *  4. ONE transaction: save questions + QCM options, create the session, link questions to the session.
-   * Any failure -> HttpError and nothing is left in the database (no session, no orphan question).
+    * Any failure without a complete compatible fallback -> HttpError and no session is created.
    */
   private async startMainTestSession(
     candidatUserId: number,
@@ -108,50 +148,167 @@ export class TestService {
     });
     if (!candidat) throw new HttpError(404, "Candidat not found");
 
-    const config = await AppDataSource.getRepository(ConfigMain).findOne({ where: { isActive: true } });
-    if (!config) throw new HttpError(409, "No active MAIN_TEST configuration");
-
-    const questionsPerType = config.questionsPerType ?? { QCM: 0, QROC: 0, WRITING: 0 };
-    if (Object.values(questionsPerType).reduce((sum, n) => sum + Number(n ?? 0), 0) <= 0) {
-      throw new HttpError(409, "The active MAIN_TEST configuration does not request any question");
-    }
-
     // Full program configuration from PostgreSQL. This exact object is sent to the AI service,
     // stored on the session (programSnapshot, JSONB) and returned: evaluation will use it, never the live tables.
     const programSnapshot = await programSnapshotService.buildProgramSnapshot(programId);
     programSnapshotService.assertUsableForGeneration(programSnapshot);
 
-    // 2. External AI call - nothing has been written yet.
-    let generatedQuestions: GeneratedQuestion[];
-    try {
-      generatedQuestions = await mainQuestionGenerationService.generateMainTestQuestions({
+    const configRepository = AppDataSource.getRepository(ConfigMain);
+    let config = await configRepository.findOne({
+      where: {
+        isActive: true,
         language,
-        // Personalization from the candidate profile (blank values are not sent: the AI then uses neutral defaults).
-        educationalLevel: profileText(candidat.educationLevel, 100),
-        interest: profileText(candidat.interest, 300),
-        duration: config.duration,
-        questionsPerType,
-        programSnapshot,
+        program: { id: programSnapshot.id },
+      },
+      order: { id: "DESC" },
+      relations: ["program"],
+    });
+
+    // Backward compatibility for configurations created before language/program scoping existed.
+    if (!config) {
+      const legacyConfigs = await configRepository.find({
+        where: { isActive: true },
+        order: { id: "DESC" },
+        relations: ["program"],
       });
-    } catch (error: any) {
-      throw toAiServiceHttpError(error);
+      config = legacyConfigs.find((candidate) => !candidate.language || !candidate.program) ?? null;
+    }
+    if (!config) {
+      throw new HttpError(409, `No active MAIN_TEST configuration exists for ${language} and program ${programSnapshot.id}`);
     }
 
-    // 3. Validate the AI response before any write.
-    try {
-      aiQuestionPersistenceService.validate(generatedQuestions, questionsPerType);
-    } catch (error: any) {
-      throw new HttpError(502, `The AI service returned invalid questions: ${error.message}`);
+    const rawQuestionsPerType = config.questionsPerType as Record<string, number | string | undefined> | null;
+    const questionsPerType = rawQuestionsPerType
+      ? Object.fromEntries(
+        Object.entries(rawQuestionsPerType)
+          .filter(([type]) => type !== "mediaQuestionPrompt")
+          .map(([type, count]) => [type, Number(count) || 0]),
+      )
+      : { QCM: 0, QROC: 0, WRITING: 0, MEDIA: 0 };
+    const aiQuestionCounts = {
+      QCM: Number(questionsPerType.QCM ?? 0),
+      QROC: Number(questionsPerType.QROC ?? 0),
+      WRITING: Number(questionsPerType.WRITING ?? 0),
+    };
+    const mediaQuestionCount = Number(questionsPerType.MEDIA ?? 0);
+    if (Object.values(aiQuestionCounts).reduce((sum, count) => sum + count, mediaQuestionCount) <= 0) {
+      throw new HttpError(409, "The active MAIN_TEST configuration does not request any question");
+    }
+    if (!Number.isInteger(mediaQuestionCount) || mediaQuestionCount < 1) {
+      throw new HttpError(409, "The active MAIN_TEST configuration must include at least one recorded-response question");
+    }
+
+    const questionRepository = AppDataSource.getRepository(Question);
+    const baseMediaQuery = () => questionRepository
+      .createQueryBuilder("question")
+      .leftJoinAndSelect("question.options", "option")
+      .where("question.language = :language", { language })
+      .andWhere("question.questionCategory = :category", { category: TestCategory.MAIN_TEST })
+      .andWhere("question.questionType = :type", { type: QuestionType.MEDIA })
+      .andWhere("question.isAiGenerated = :isAiGenerated", { isAiGenerated: false })
+      .orderBy("question.id", "ASC");
+
+    const programMediaQuestions = await baseMediaQuery()
+      .andWhere("question.programId = :programId", { programId: programSnapshot.id })
+      .take(mediaQuestionCount)
+      .getMany();
+
+    const remainingMediaQuestionCount = mediaQuestionCount - programMediaQuestions.length;
+    const globalMediaQuestions = remainingMediaQuestionCount > 0
+      ? await baseMediaQuery()
+        .andWhere("question.programId IS NULL")
+        .take(remainingMediaQuestionCount)
+        .getMany()
+      : [];
+
+    const mediaQuestions = [...programMediaQuestions, ...globalMediaQuestions];
+    const missingMediaQuestionCount = mediaQuestionCount - mediaQuestions.length;
+
+    // MEDIA questions come from the question bank; only the other three types go to AI.
+    let generatedQuestions: GeneratedQuestion[] = [];
+    let fallbackQuestions: Question[] | null = null;
+    if (Object.values(aiQuestionCounts).some((count) => count > 0)) {
+      try {
+        generatedQuestions = await mainQuestionGenerationService.generateMainTestQuestions({
+          language,
+          educationalLevel: profileText(candidat.educationLevel, 100),
+          interest: profileText(candidat.interest, 300),
+          duration: config.duration,
+          questionsPerType: { ...aiQuestionCounts, MEDIA: 0 },
+          programSnapshot,
+        });
+        aiQuestionPersistenceService.validate(generatedQuestions, { ...aiQuestionCounts, MEDIA: 0 });
+      } catch (error: any) {
+        try {
+          fallbackQuestions = await this.getFallbackQuestions(
+            programSnapshot.id,
+            language,
+            aiQuestionCounts,
+          );
+        } catch (fallbackError: unknown) {
+          console.error("Could not load compatible generated questions for fallback:", fallbackError);
+          throw new HttpError(500, "Could not load stored questions for the fallback assessment.");
+        }
+
+        if (!fallbackQuestions) {
+          const generationError = toAiServiceHttpError(error);
+          throw new HttpError(
+            generationError.status,
+            `${generationError.message} There are not enough stored generated questions for this program, language, and question mix.`,
+          );
+        }
+        console.warn(`Using ${fallbackQuestions.length} compatible stored MAIN_TEST questions after AI generation failed.`);
+      }
     }
 
     // 4. Single transaction: questions + options + session + links. Any failure rolls everything back.
     try {
       return await AppDataSource.transaction(async (manager) => {
-        const questions = await aiQuestionPersistenceService.saveGeneratedQuestions(manager, {
-          questions: generatedQuestions,
-          language,
-          program: { id: programSnapshot.id } as Program,
-        });
+        let aiQuestions: Question[];
+        if (fallbackQuestions) {
+          aiQuestions = fallbackQuestions;
+        } else if (generatedQuestions.length > 0) {
+          aiQuestions = await aiQuestionPersistenceService.saveGeneratedQuestions(manager, {
+            questions: generatedQuestions,
+            language,
+            program: { id: programSnapshot.id } as Program,
+          });
+        } else {
+          aiQuestions = [];
+        }
+        const configuredMediaQuestions: Question[] = [];
+        if (missingMediaQuestionCount > 0) {
+          const mediaQuestionRepository = manager.getRepository(Question);
+          const nestedMediaPrompt = typeof rawQuestionsPerType?.mediaQuestionPrompt === "string"
+            ? rawQuestionsPerType.mediaQuestionPrompt.trim()
+            : "";
+          const configuredPrompt = config.mediaQuestionPrompt?.trim()
+            || nestedMediaPrompt
+            || (language === Language.FR
+              ? "Présentez-vous et décrivez brièvement vos compétences pour ce programme."
+              : "Introduce yourself and briefly describe your relevant skills for this program.");
+
+          for (let index = 0; index < missingMediaQuestionCount; index += 1) {
+            configuredMediaQuestions.push(await mediaQuestionRepository.save(
+              mediaQuestionRepository.create({
+                text: configuredPrompt,
+                language,
+                languageLevel: null,
+                questionType: QuestionType.MEDIA,
+                questionCategory: TestCategory.MAIN_TEST,
+                program: { id: programSnapshot.id } as Program,
+                isAiGenerated: false,
+                expectation: null,
+                difficulty: 1,
+                recordingMode: config.mediaType,
+                minDurationSeconds: config.minDurationSeconds,
+                maxDurationSeconds: config.maxDurationSeconds,
+              }),
+            ));
+          }
+        }
+
+        const questions = [...aiQuestions, ...mediaQuestions, ...configuredMediaQuestions];
 
         const sessionRepo = manager.getRepository(Session);
         const session = sessionRepo.create({
@@ -164,7 +321,8 @@ export class TestService {
           CECRL_Score: null,
           CECRL_LEVEL: null,
         });
-        this.syncSessionCecrlFromCandidate(session, candidat, language);
+        sessionLifecycleService.applyLifecycle(session, config.duration);
+        this.initializeSessionCecrlResult(session);
         await sessionRepo.save(session);
 
         const links = await aiQuestionPersistenceService.attachToSession(manager, session.id, questions);
@@ -175,11 +333,21 @@ export class TestService {
           testCategory: session.testCategory,
           language: session.language,
           completed: session.completed,
+          status: session.status,
+          startedAt: session.startedAt,
+          expiresAt: session.expiresAt,
           createdAt: session.createdAt,
           configMain: { id: config.id, version: config.version, duration: config.duration },
           programId: programSnapshot.id,
           programSnapshot: session.programSnapshot,
-          questions: links.map((link, index) => toCandidateQuestion(link.id, link.order, questions[index])),
+          questions: links.map((link, index) => toCandidateQuestion(
+            link.id,
+            link.order,
+            questions[index],
+            [],
+            undefined,
+            config,
+          )),
         };
       });
     } catch (error: any) {
@@ -199,12 +367,17 @@ export class TestService {
     const questionRepo = manager.getRepository(Question);
     const sessionQuestionRepo = manager.getRepository(SessionQuestion);
 
-    if (language === Language.EN && candidat.CECRL_EN_COMPLETED) {
-      throw new Error("Candidate has already completed the English CECRL test");
-    }
-
-    if (language === Language.FR && candidat.CECRL_FR_COMPLETED) {
-      throw new Error("Candidate has already completed the French CECRL test");
+    const activeSession = await sessionRepo.findOne({
+      where: {
+        candidat: { userId: candidat.userId },
+        language,
+        testCategory,
+        status: SessionStatus.IN_PROGRESS,
+        completed: false,
+      },
+    });
+    if (activeSession) {
+      throw new HttpError(409, `An active ${language} CECRL session already exists. Continue session ${activeSession.id}.`);
     }
 
     const config = await configRepo.findOne({
@@ -222,7 +395,8 @@ export class TestService {
       CECRL_LEVEL: null,
     });
 
-    this.syncSessionCecrlFromCandidate(session, candidat, language);
+    sessionLifecycleService.applyLifecycle(session, config.duration);
+    this.initializeSessionCecrlResult(session);
 
     await sessionRepo.save(session);
 
@@ -272,6 +446,9 @@ export class TestService {
       language: session.language,
       testCategory: session.testCategory,
       completed: session.completed,
+      status: session.status,
+      startedAt: session.startedAt,
+      expiresAt: session.expiresAt,
       CECRL_Score: session.CECRL_Score,
       CECRL_LEVEL: session.CECRL_LEVEL,
       createdAt: session.createdAt,
@@ -281,6 +458,7 @@ export class TestService {
         version: config.version,
         description: config.description,
         language: config.language,
+        duration: config.duration,
       },
       configMain: null,
     };
@@ -307,6 +485,59 @@ export class TestService {
     });
   }
 
+  async getCandidateProfile(userId: number) {
+    const candidat = await AppDataSource.getRepository(Candidat).findOne({
+      where: { user: { userId } },
+      relations: { user: true, sessions: true },
+    });
+    if (!candidat) throw new HttpError(404, "Candidate profile not found");
+
+    const sessions = await AppDataSource.getRepository(Session).find({
+      where: { candidat: { userId } },
+      relations: { config: true, configMain: true },
+      order: { createdAt: "DESC" },
+    });
+
+    return {
+      userId: candidat.userId,
+      user: {
+        firstName: candidat.user.first_name,
+        lastName: candidat.user.last_name,
+        email: candidat.user.email,
+        phone: candidat.user.phone || null,
+      },
+      educationLevel: candidat.educationLevel || null,
+      interest: candidat.interest || null,
+      CECRL_EN_LEVEL: candidat.CECRL_EN_LEVEL,
+      CECRL_EN_SCORE: candidat.CECRL_EN_SCORE,
+      CECRL_FR_LEVEL: candidat.CECRL_FR_LEVEL,
+      CECRL_FR_SCORE: candidat.CECRL_FR_SCORE,
+      AI_SCORE: candidat.AI_SCORE,
+      JURY_SCORE: candidat.JURY_SCORE,
+      FINAL_SCORE: candidat.FINAL_SCORE,
+      CECRL_EN_COMPLETED: candidat.CECRL_EN_COMPLETED,
+      CECRL_FR_COMPLETED: candidat.CECRL_FR_COMPLETED,
+      MAIN_TEST_COMPLETED: candidat.MAIN_TEST_COMPLETED,
+      CREATED_AT: candidat.CREATED_AT,
+      UPDATED_AT: candidat.UPDATED_AT,
+      sessions: sessions.map((session) => ({
+        id: session.id,
+        testCategory: session.testCategory,
+        language: session.language,
+        completed: session.completed,
+        status: session.status,
+        score: session.testCategory === TestCategory.CECRL
+          ? session.CECRL_Score
+          : session.CECRL_Score,
+        level: session.testCategory === TestCategory.CECRL
+          ? session.CECRL_LEVEL
+          : null,
+        createdAt: session.createdAt,
+        updatedAt: session.updatedAt,
+      })),
+    };
+  }
+
   async getTestsByCandidat(userId: number) {
     const sessionRepo = AppDataSource.getRepository(Session);
     const sessions = await sessionRepo.find({
@@ -320,6 +551,9 @@ export class TestService {
       language: session.language,
       testCategory: session.testCategory,
       completed: session.completed,
+      status: session.status,
+      startedAt: session.startedAt,
+      expiresAt: session.expiresAt,
       CECRL_Score: session.CECRL_Score,
       CECRL_LEVEL: session.CECRL_LEVEL,
       createdAt: session.createdAt,
@@ -330,6 +564,7 @@ export class TestService {
             version: session.config.version,
             language: session.config.language,
             description: session.config.description,
+            duration: session.config.duration,
           }
         : null,
       configMain: session.configMain
@@ -337,20 +572,20 @@ export class TestService {
             id: session.configMain.id,
             version: session.configMain.version,
             description: session.configMain.description,
+            duration: session.configMain.duration,
           }
         : null,
     }));
   }
 
   private async getCecrlSessionForAction(sessionId: number, userId: number) {
-    const sessionRepo = AppDataSource.getRepository(Session);
-    const session = await sessionRepo.findOne({
-      where: { id: sessionId, candidat: { userId } },
-      relations: ["config", "candidat"]
-    });
+    const session = await sessionLifecycleService.getOwnedSession(sessionId, userId);
 
-    if (!session) {
-      throw new Error("Session not found");
+    if (session.status === SessionStatus.EXPIRED) {
+      throw new HttpError(410, "Session has expired");
+    }
+    if (session.status === SessionStatus.ABANDONED) {
+      throw new HttpError(409, "Session was abandoned");
     }
 
     if (session.testCategory !== TestCategory.CECRL) {
@@ -365,16 +600,9 @@ export class TestService {
    * 404 when the session does not exist OR belongs to another candidate (existence is not disclosed).
    */
   private async getOwnedSession(sessionId: number, userId: number, expected: TestCategory) {
-    if (!Number.isInteger(sessionId) || sessionId <= 0) {
-      throw new HttpError(400, "Invalid session id");
-    }
-
-    const session = await AppDataSource.getRepository(Session).findOne({
-      where: { id: sessionId, candidat: { userId } },
-      relations: ["candidat"],
-    });
-    if (!session) {
-      throw new HttpError(404, "Session not found");
+    const session = await sessionLifecycleService.getOwnedSession(sessionId, userId);
+    if (session.status === SessionStatus.EXPIRED) {
+      throw new HttpError(410, "Session has expired");
     }
     if (session.testCategory !== expected) {
       const route = session.testCategory === TestCategory.MAIN_TEST ? "main-test" : "test_CECRL";
@@ -395,8 +623,12 @@ export class TestService {
 
     const sessionQuestions = await AppDataSource.getRepository(SessionQuestion).find({
       where: { session: { id: sessionId }, question: { questionCategory: category } },
-      relations: ["question", "question.options"],
-      order: { order: "ASC", question: { options: { id: "ASC" } } },
+      relations: ["question", "question.options", "SessionAnswers"],
+      order: {
+        order: "ASC",
+        question: { options: { id: "ASC" } },
+        SessionAnswers: { id: "DESC" },
+      },
     });
 
     return {
@@ -404,7 +636,32 @@ export class TestService {
       testCategory: session.testCategory,
       language: session.language,
       completed: session.completed,
-      questions: sessionQuestions.map((sq) => toCandidateQuestion(sq.id, sq.order, sq.question)),
+      status: session.status,
+      startedAt: session.startedAt,
+      expiresAt: session.expiresAt,
+      questions: sessionQuestions.map((sq) => {
+        const draft = sq.SessionAnswers?.[0];
+        const candidateQuestion = toCandidateQuestion(
+          sq.id,
+          sq.order,
+          sq.question,
+          draft?.selectedOptionIds ?? [],
+          draft?.textAnswer,
+          session.configMain,
+        );
+
+        if (category !== TestCategory.MAIN_TEST) return candidateQuestion;
+
+        return {
+          ...candidateQuestion,
+          hasRecording: Boolean(draft?.mediaUrl),
+          mediaType: draft?.mediaUrl ? draft.mediaType ?? null : null,
+          mediaDuration: draft?.mediaUrl ? draft.mediaDuration ?? null : null,
+          transcriptionStatus: draft?.mediaUrl ? draft.transcriptionStatus ?? null : null,
+          transcription: draft?.mediaUrl ? draft.transcription ?? null : null,
+          transcriptionPrecision: draft?.mediaUrl ? draft.transcriptionPrecision ?? null : null,
+        };
+      }),
     };
   }
 
@@ -425,14 +682,16 @@ export class TestService {
     const repo = AppDataSource.getRepository(SessionQuestion);
     const sessionQuestions = await repo.find({
       where: { session: { id: sessionId } },
-      relations: ["question", "question.options"],
+      relations: ["question", "question.options", "SessionAnswers"],
       order: { order: "ASC" }
     });
 
-    return sessionQuestions.map(({ id, sessionId: questionSessionId, order, question }) => ({
+    return sessionQuestions.map(({ id, sessionId: questionSessionId, order, question, SessionAnswers }) => ({
       id,
       sessionId: questionSessionId,
       order,
+      selectedOptionIds: SessionAnswers?.[0]?.selectedOptionIds ?? [],
+      textAnswer: SessionAnswers?.[0]?.textAnswer ?? null,
       question: {
         id: question.id,
         text: question.text,
@@ -449,6 +708,91 @@ export class TestService {
     }));
   }
 
+  async getSessionStatus(sessionId: number, userId: number) {
+    const session = await sessionLifecycleService.getOwnedSession(sessionId, userId);
+    return {
+      sessionId: session.id,
+      status: session.status,
+      completed: session.completed,
+      startedAt: session.startedAt,
+      expiresAt: session.expiresAt,
+      testCategory: session.testCategory,
+    };
+  }
+
+  async saveSessionProgress(
+    sessionId: number,
+    userId: number,
+    answers: SessionProgressAnswer[],
+  ) {
+    return sessionLifecycleService.saveProgress(sessionId, userId, answers);
+  }
+
+  async abandonSession(sessionId: number, userId: number, answers: SessionProgressAnswer[] = []) {
+    return sessionLifecycleService.abandon(sessionId, userId, answers);
+  }
+
+  async completeMainTestSession(sessionId: number, userId: number) {
+    return AppDataSource.transaction(async (manager) => {
+      const session = await sessionLifecycleService.getOwnedSession(sessionId, userId, manager);
+      if (session.testCategory !== TestCategory.MAIN_TEST) {
+        throw new HttpError(400, "This action is only available for MAIN_TEST sessions");
+      }
+      if (session.status === SessionStatus.EXPIRED) throw new HttpError(410, "Session has expired");
+      if (session.status !== SessionStatus.IN_PROGRESS || session.completed) {
+        throw new HttpError(409, `Session is ${session.status.toLowerCase()}`);
+      }
+
+      const sessionQuestions = await manager.getRepository(SessionQuestion).find({
+        where: { session: { id: sessionId } },
+        relations: ["question", "SessionAnswers"],
+        order: { order: "ASC", SessionAnswers: { id: "DESC" } },
+      });
+      if (sessionQuestions.length === 0) throw new HttpError(409, "This assessment has no questions");
+
+      for (const item of sessionQuestions) {
+        const answer = item.SessionAnswers?.[0];
+        let isAnswered: boolean;
+        if (item.question.questionType === QuestionType.MEDIA) {
+          const mimeInfo = answer?.mimeType ? getMediaMimeInfo(answer.mimeType) : null;
+          const mediaPath = answer?.mediaUrl ? getCandidateMediaFilePath(session.id, answer.mediaUrl) : null;
+          let fileExists = false;
+          if (mediaPath && mimeInfo && mimeInfo.mediaType === answer?.mediaType) {
+            try {
+              const file = await stat(mediaPath);
+              fileExists = file.isFile() && file.size > 0;
+            } catch {
+              fileExists = false;
+            }
+          }
+          const minDuration = session.configMain?.minDurationSeconds ?? item.question.minDurationSeconds ?? 0;
+          const maxDuration = session.configMain?.maxDurationSeconds ?? item.question.maxDurationSeconds ?? 3600;
+          const expectedMediaType = session.configMain?.mediaType ?? item.question.recordingMode;
+          isAnswered = Boolean(
+            fileExists
+            && answer?.mediaDuration !== null
+            && answer?.mediaDuration !== undefined
+            && answer.mediaDuration >= minDuration
+            && answer.mediaDuration <= maxDuration
+            && (!expectedMediaType || answer.mediaType === expectedMediaType),
+          );
+        } else {
+          isAnswered = item.question.questionType === QuestionType.QCM
+            ? Boolean(answer?.selectedOptionIds?.length)
+            : Boolean(answer?.textAnswer?.trim());
+        }
+        if (!isAnswered) {
+          throw new HttpError(409, `Question ${item.order} has not been answered`);
+        }
+      }
+
+      session.status = SessionStatus.COMPLETED;
+      session.completed = true;
+      await manager.getRepository(Session).save(session);
+      return { sessionId: session.id, completed: true, status: session.status };
+    });
+  }
+
   // Submit all answers at once
   async submitTest(
     sessionId: number,
@@ -459,8 +803,19 @@ export class TestService {
     const sessionQuestionRepo = AppDataSource.getRepository(SessionQuestion);
     const answerRepo = AppDataSource.getRepository(CandidateAnswer);
 
-    const session = await this.getCecrlSessionForAction(sessionId, userId);
-    if (session.completed) throw new Error("Test already submitted");
+    const session = await sessionLifecycleService.getOwnedSession(sessionId, userId);
+    if (session.testCategory !== TestCategory.CECRL) {
+      throw new HttpError(400, "This action is only available for CECRL test sessions");
+    }
+    if (session.status === SessionStatus.COMPLETED || session.completed) {
+      throw new HttpError(409, "Test is already completed");
+    }
+    if (session.status === SessionStatus.ABANDONED) {
+      throw new HttpError(409, "Test was abandoned");
+    }
+    if (session.status === SessionStatus.EXPIRED) {
+      throw new HttpError(410, "Test has expired");
+    }
 
     if (!session.config) {
       throw new Error("CECRL config is required for evaluation");
@@ -535,6 +890,7 @@ export class TestService {
 
     // Save session result
     session.completed = true;
+    session.status = SessionStatus.COMPLETED;
     session.CECRL_Score = result.globalPercentage;
     session.CECRL_LEVEL = result.finalLevel ?? null;
     await sessionRepo.save(session);
@@ -562,6 +918,9 @@ export class TestService {
       language: session.language,
       testCategory: session.testCategory,
       completed: session.completed,
+      status: session.status,
+      startedAt: session.startedAt,
+      expiresAt: session.expiresAt,
       CECRL_Score: session.CECRL_Score,
       CECRL_LEVEL: session.CECRL_LEVEL,
       ...result,

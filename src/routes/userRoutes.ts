@@ -20,6 +20,13 @@ router.post("/create",
 );
 
 router.get(
+  "/profile",
+  authenticateJWT,
+  authorizeRoles(["CANDIDAT"]),
+  UserController.getCandidateProfile
+);
+
+router.get(
   "/",
   authenticateJWT,
   authorizeRoles(["ADMIN", "CANDIDAT"]),

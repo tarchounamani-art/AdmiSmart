@@ -5,7 +5,8 @@ import {
   Column,
   CreateDateColumn,
   UpdateDateColumn,
-  OneToMany
+  OneToMany,
+  BeforeInsert,
 } from "typeorm";
 import { Candidat } from "./Candidat";
 import { Language } from "../enums/Language";
@@ -15,6 +16,77 @@ import { ConfigMain } from "./ConfigMain";
 import { SessionQuestion } from "./SessionQuestion";
 import { TestCategory } from "../enums/TestCategory";
 import { SessionStatus } from "../enums/SessionStatus";
+import { MainTestEvaluationStatus } from "../enums/MainTestEvaluationStatus";
+import { QuestionType } from "../enums/QuestionType";
+
+export interface MainTestCriterionEvaluation {
+  criterionId: number;
+  criterionName: string;
+  score: number | null;
+  weight: number;
+  status: string;
+  feedback: string | null;
+  evidence?: string[];
+}
+
+export interface MainTestQuestionEvaluation {
+  sessionQuestionId: number;
+  candidateAnswerId: number | null;
+  questionType: QuestionType;
+  score: number | null;
+  questionWeight?: number | null;
+  feedback: string | null;
+  evidence: string[];
+  criterionEvaluations: MainTestCriterionEvaluation[];
+  strengths?: string[];
+  improvements?: string[];
+  evaluationStatus: MainTestEvaluationStatus;
+}
+
+export interface MainTestQuestionCriteriaMapping {
+  sessionQuestionId: number;
+  criterionIds: number[];
+}
+
+export interface MainTestDimensionEvaluation {
+  dimensionId: number;
+  dimensionName: string;
+  score: number | null;
+  weight: number;
+  criterionScores: MainTestCriterionEvaluation[];
+}
+
+export interface MainTestEvaluation {
+  evaluationStatus: MainTestEvaluationStatus;
+  evaluatedAt: string | null;
+  globalScore: number | null;
+  questionCriteriaMappings: MainTestQuestionCriteriaMapping[];
+  questionResults: MainTestQuestionEvaluation[];
+  criterionScores: MainTestCriterionEvaluation[];
+  dimensionScores: MainTestDimensionEvaluation[];
+  strengths: string[];
+  improvements: string[];
+  juryStatus: string;
+  juryComment: string | null;
+  juryScore: number | null;
+}
+
+export function createInitialMainTestEvaluation(): MainTestEvaluation {
+  return {
+    evaluationStatus: MainTestEvaluationStatus.PENDING,
+    evaluatedAt: null,
+    globalScore: null,
+    questionCriteriaMappings: [],
+    questionResults: [],
+    criterionScores: [],
+    dimensionScores: [],
+    strengths: [],
+    improvements: [],
+    juryStatus: "PENDING",
+    juryComment: null,
+    juryScore: null,
+  };
+}
 
 /**
  * Frozen copy of the program configuration used to generate a MAIN_TEST session.
@@ -95,6 +167,9 @@ export class Session {
   @Column({ type: "jsonb", nullable: true })
   programSnapshot: SessionProgramSnapshot | null;
 
+  @Column({ type: "jsonb", nullable: true })
+  mainTestEvaluation: MainTestEvaluation | null;
+
   @Column({ type: "boolean", default: false })
   completed: boolean;
 
@@ -129,4 +204,14 @@ export class Session {
 
   @UpdateDateColumn()
   updatedAt: Date;
+
+  @BeforeInsert()
+  initializeMainTestEvaluation(): void {
+    if (this.testCategory === TestCategory.MAIN_TEST) {
+      this.mainTestEvaluation ??= createInitialMainTestEvaluation();
+      return;
+    }
+
+    this.mainTestEvaluation = null;
+  }
 }

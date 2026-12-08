@@ -29,6 +29,27 @@ export type GeneratedQuestion = {
     maxDurationSeconds?: number;
 };
 
+export type QuestionCriteriaMappingInput = {
+    questionIndex: number;
+    statement: string;
+    questionType: string;
+    instructions?: string | null;
+    expectedAnswer?: string | null;
+};
+
+export type SnapshotCriterionForMapping = {
+    dimensionId: number;
+    dimensionName: string;
+    criterionId: number;
+    criterionName: string;
+    criterionDescription: string | null;
+};
+
+export type QuestionCriteriaMappingResponse = {
+    questionIndex: number;
+    criterionIds: number[];
+};
+
 export class MainQuestionGenerationService {
     private readonly apiUrl = process.env.PYTHON_AI_SERVICE_URL || "http://localhost:8001/generate-questions";
 
@@ -64,6 +85,43 @@ export class MainQuestionGenerationService {
             }
 
             throw new Error(error?.message || "AI generation request failed");
+        } finally {
+            clearTimeout(timeoutId);
+        }
+    }
+
+    async mapQuestionCriteria(
+        questions: QuestionCriteriaMappingInput[],
+        criteria: SnapshotCriterionForMapping[],
+    ): Promise<QuestionCriteriaMappingResponse[]> {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 300000);
+        const baseUrl = this.apiUrl.replace(/\/generate-questions\/?$/, "");
+
+        try {
+            const response = await fetch(`${baseUrl}/map-question-criteria`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ questions, criteria }),
+                signal: controller.signal,
+            });
+
+            if (!response.ok) {
+                const errorText = await response.text();
+                throw new Error(`AI criterion mapping failed: ${errorText || "unknown error"}`);
+            }
+
+            const data = await response.json();
+            if (!data || !Array.isArray(data.mappings)) {
+                throw new Error("AI service returned an invalid criterion mapping payload");
+            }
+
+            return data.mappings as QuestionCriteriaMappingResponse[];
+        } catch (error: any) {
+            if (error?.name === "AbortError") {
+                throw new Error("AI criterion mapping request timed out after 300 seconds");
+            }
+            throw new Error(error?.message || "AI criterion mapping request failed");
         } finally {
             clearTimeout(timeoutId);
         }

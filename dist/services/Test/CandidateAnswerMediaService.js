@@ -37,6 +37,7 @@ exports.candidateAnswerMediaService = exports.CandidateAnswerMediaService = void
 const data_source_1 = require("../../data-source");
 const promises_1 = require("fs/promises");
 const CandidateAnswer_1 = require("../../entity/CandidateAnswer");
+const Session_1 = require("../../entity/Session");
 const SessionQuestion_1 = require("../../entity/SessionQuestion");
 const QuestionType_1 = require("../../enums/QuestionType");
 const SessionStatus_1 = require("../../enums/SessionStatus");
@@ -46,6 +47,18 @@ const MediaType_1 = require("../../enums/MediaType");
 const HttpError_1 = require("../../utils/HttpError");
 const candidateAnswerMediaStorage_1 = require("../../utils/candidateAnswerMediaStorage");
 const SessionLifecycleService_1 = require("../SessionLifecycleService");
+function safeTranscriptionFailureReason(error) {
+    const message = error instanceof Error ? error.message : "";
+    const unavailableModel = message.match(/Gemini model ([\w.-]+) unavailable:\s*(\d{3})/i);
+    if (unavailableModel) {
+        return `Gemini model ${unavailableModel[1]} is unavailable (HTTP ${unavailableModel[2]}). Check the model settings and restart the AI service.`;
+    }
+    const requestFailure = message.match(/Gemini request failed:\s*(\d{3})/i);
+    if (requestFailure) {
+        return `Gemini request failed (HTTP ${requestFailure[1]}). Check the AI service logs.`;
+    }
+    return "AI recording analysis failed. Check the AI service logs for details.";
+}
 function parseMediaDuration(value) {
     if (value === undefined || value === null || value === "") {
         throw new HttpError_1.HttpError(400, "Media duration is required in seconds");
@@ -60,14 +73,28 @@ function parseMediaDuration(value) {
     return duration;
 }
 class CandidateAnswerMediaService {
-    async getForCandidate(sessionId, sessionQuestionId, userId) {
+    async getForCandidate(sessionId, sessionQuestionId, userId, role = "CANDIDAT") {
         if (!Number.isInteger(sessionId) || sessionId <= 0) {
             throw new HttpError_1.HttpError(400, "Invalid session id");
         }
         if (!Number.isInteger(sessionQuestionId) || sessionQuestionId <= 0) {
             throw new HttpError_1.HttpError(400, "Invalid session question id");
         }
-        const session = await SessionLifecycleService_1.sessionLifecycleService.getOwnedSession(sessionId, userId);
+        let session;
+        if (role === "CANDIDAT") {
+            session = await SessionLifecycleService_1.sessionLifecycleService.getOwnedSession(sessionId, userId);
+        }
+        else if (role === "JURY" || role === "ADMIN") {
+            const foundSession = await data_source_1.AppDataSource.getRepository(Session_1.Session).findOne({ where: { id: sessionId } });
+            if (!foundSession)
+                throw new HttpError_1.HttpError(404, "Session not found");
+            session = foundSession;
+            if (session.status !== SessionStatus_1.SessionStatus.COMPLETED)
+                throw new HttpError_1.HttpError(409, "Session is not completed");
+        }
+        else {
+            throw new HttpError_1.HttpError(403, "Access denied");
+        }
         if (session.testCategory !== TestCategory_1.TestCategory.MAIN_TEST) {
             throw new HttpError_1.HttpError(400, "Media playback is only available for MAIN_TEST sessions");
         }
@@ -221,7 +248,7 @@ class CandidateAnswerMediaService {
                     console.warn("Could not remove replaced candidate media file", error);
                 });
             }
-            const transcriptionStatus = await this.processRecording(result.sessionId, result.sessionQuestionId, result.mediaUrl, result.mimeType, result.questionText, result.expectation, result.language);
+            const processingResult = await this.processRecording(result.sessionId, result.sessionQuestionId, result.mediaUrl, result.mimeType, result.questionText, result.expectation, result.language);
             return {
                 answerId: result.answerId,
                 sessionId: result.sessionId,
@@ -230,7 +257,7 @@ class CandidateAnswerMediaService {
                 mediaType: result.mediaType,
                 mimeType: result.mimeType,
                 mediaDuration: result.mediaDuration,
-                transcriptionStatus,
+                ...processingResult,
             };
         }
         catch (error) {
@@ -267,13 +294,27 @@ class CandidateAnswerMediaService {
             order: { id: "DESC" },
         });
         if (!answer?.mediaUrl || !answer.mimeType) {
+            console.error("[transcription-retry] No recording found", {
+                sessionId,
+                sessionQuestionId,
+                hasMediaUrl: Boolean(answer?.mediaUrl),
+                mimeType: answer?.mimeType ?? null,
+            });
             throw new HttpError_1.HttpError(404, "No recording exists for this question");
         }
-        const transcriptionStatus = await this.processRecording(sessionId, sessionQuestionId, answer.mediaUrl, answer.mimeType, sessionQuestion.question.text, sessionQuestion.question.expectation ?? "", session.language ?? "EN");
+        console.info("[transcription-retry] Starting recording processing", {
+            sessionId,
+            sessionQuestionId,
+            storageKey: answer.mediaUrl,
+            mimeType: answer.mimeType,
+            mediaDuration: answer.mediaDuration,
+            language: session.language ?? "EN",
+        });
+        const processingResult = await this.processRecording(sessionId, sessionQuestionId, answer.mediaUrl, answer.mimeType, sessionQuestion.question.text, sessionQuestion.question.expectation ?? "", session.language ?? "EN");
         return {
             sessionId,
             sessionQuestionId,
-            transcriptionStatus,
+            ...processingResult,
         };
     }
     async processRecording(sessionId, sessionQuestionId, storageKey, mimeType, question, expectation, language) {
@@ -283,20 +324,44 @@ class CandidateAnswerMediaService {
         });
         try {
             const answer = await findCurrentAnswer();
-            if (!answer)
-                return;
+            if (!answer) {
+                console.error("[transcription-retry] Answer no longer found before processing", {
+                    sessionId,
+                    sessionQuestionId,
+                    storageKey,
+                });
+                return {
+                    transcriptionStatus: TranscriptionStatus_1.TranscriptionStatus.FAILED,
+                    failureReason: "Recording could not be located for processing.",
+                };
+            }
+            console.info("[transcription-retry] Marking answer PROCESSING", {
+                sessionId,
+                sessionQuestionId,
+            });
             answer.transcriptionStatus = TranscriptionStatus_1.TranscriptionStatus.PROCESSING;
             await repository.save(answer);
             const filePath = (0, candidateAnswerMediaStorage_1.getCandidateMediaFilePath)(sessionId, storageKey);
             if (!filePath)
                 throw new Error("Stored recording path is invalid");
             const file = await Promise.resolve().then(() => __importStar(require("fs/promises"))).then(({ readFile }) => readFile(filePath));
+            console.info("[transcription-retry] Recording loaded", {
+                sessionId,
+                sessionQuestionId,
+                filePath,
+                byteLength: file.byteLength,
+            });
             const defaultUrl = "http://localhost:8001/generate-questions";
             const serviceUrl = process.env.PYTHON_AI_SERVICE_URL || defaultUrl;
             const processingUrl = process.env.PYTHON_AI_PROCESS_URL
                 || serviceUrl.replace(/\/generate-questions\/?$/, "/process-recording");
             let response = null;
             let processingError = null;
+            console.info("[transcription-retry] Calling Python processing service", {
+                sessionId,
+                sessionQuestionId,
+                processingUrl,
+            });
             for (let attempt = 0; attempt < 3; attempt += 1) {
                 try {
                     const formData = new FormData();
@@ -305,10 +370,29 @@ class CandidateAnswerMediaService {
                     formData.append("expectation", expectation);
                     formData.append("language", language);
                     formData.append("mediaDuration", String(answer.mediaDuration ?? 0));
-                    response = await fetch(processingUrl, { method: "POST", body: formData });
+                    response = await fetch(processingUrl, {
+                        method: "POST",
+                        body: formData,
+                        signal: AbortSignal.timeout(360000),
+                    });
+                    console.info("[transcription-retry] Python response received", {
+                        sessionId,
+                        sessionQuestionId,
+                        attempt: attempt + 1,
+                        httpStatus: response.status,
+                        ok: response.ok,
+                    });
                     if (response.ok)
                         break;
-                    processingError = new Error(`AI recording processing failed: ${await response.text()}`);
+                    const responseBody = await response.text();
+                    console.error("[transcription-retry] Python processing returned an error", {
+                        sessionId,
+                        sessionQuestionId,
+                        attempt: attempt + 1,
+                        httpStatus: response.status,
+                        responseBody,
+                    });
+                    processingError = new Error(`AI recording processing failed: ${responseBody}`);
                 }
                 catch (error) {
                     processingError = error;
@@ -330,23 +414,50 @@ class CandidateAnswerMediaService {
                 throw new Error("AI service returned invalid recording analysis");
             }
             const latestAnswer = await findCurrentAnswer();
-            if (!latestAnswer)
-                return;
+            if (!latestAnswer) {
+                return {
+                    transcriptionStatus: TranscriptionStatus_1.TranscriptionStatus.FAILED,
+                    failureReason: "Recording answer was unavailable after processing.",
+                };
+            }
             latestAnswer.transcription = result.transcription;
             latestAnswer.transcriptionPrecision = Math.round(result.transcriptionPrecision * 10) / 10;
             latestAnswer.aiEvaluation = { score: result.score, feedback: result.feedback };
             latestAnswer.transcriptionStatus = TranscriptionStatus_1.TranscriptionStatus.COMPLETED;
             await repository.save(latestAnswer);
-            return TranscriptionStatus_1.TranscriptionStatus.COMPLETED;
+            console.info("[transcription-retry] Recording transcription completed", {
+                sessionId,
+                sessionQuestionId,
+                transcriptionLength: result.transcription.length,
+            });
+            return { transcriptionStatus: TranscriptionStatus_1.TranscriptionStatus.COMPLETED };
         }
         catch (error) {
-            console.error("Candidate recording AI processing failed:", error);
+            console.error("[transcription-retry] Processing failed", {
+                sessionId,
+                sessionQuestionId,
+                storageKey,
+                error: error instanceof Error ? { name: error.name, message: error.message, stack: error.stack } : error,
+            });
             const answer = await findCurrentAnswer().catch(() => null);
             if (answer) {
                 answer.transcriptionStatus = TranscriptionStatus_1.TranscriptionStatus.FAILED;
-                await repository.save(answer).catch(() => undefined);
+                await repository.save(answer).catch((saveError) => {
+                    console.error("[transcription-retry] Could not persist FAILED status", {
+                        sessionId,
+                        sessionQuestionId,
+                        saveError,
+                    });
+                });
+                console.error("[transcription-retry] Persisted FAILED status", {
+                    sessionId,
+                    sessionQuestionId,
+                });
             }
-            return TranscriptionStatus_1.TranscriptionStatus.FAILED;
+            return {
+                transcriptionStatus: TranscriptionStatus_1.TranscriptionStatus.FAILED,
+                failureReason: safeTranscriptionFailureReason(error),
+            };
         }
     }
 }

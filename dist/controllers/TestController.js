@@ -5,9 +5,31 @@ const TestService_1 = require("../services/Test/TestService");
 const userService_1 = require("../services/userService");
 const HttpError_1 = require("../utils/HttpError");
 const CandidateAnswerMediaService_1 = require("../services/Test/CandidateAnswerMediaService");
+const MediaEvaluationService_1 = require("../services/Test/MediaEvaluationService");
+const MainTestEvaluationService_1 = require("../services/Test/MainTestEvaluationService");
 const service = new TestService_1.TestService();
 /** HttpError keeps its status; any other error keeps the previous behaviour (400). */
 const sendError = (res, err, fallbackStatus = 400) => res.status(err instanceof HttpError_1.HttpError ? err.status : fallbackStatus).json({ error: err?.message ?? "Unexpected error" });
+const parseMainTestSessionId = (value) => {
+    if (typeof value !== "string" || !/^\d+$/.test(value))
+        return null;
+    const sessionId = Number(value);
+    return Number.isInteger(sessionId) && sessionId > 0 ? sessionId : null;
+};
+const toMainTestEvaluationResponse = (sessionId, evaluation) => ({
+    sessionId,
+    evaluationStatus: evaluation.evaluationStatus,
+    globalScore: evaluation.globalScore ?? null,
+    questionResults: evaluation.questionResults ?? [],
+    criterionScores: evaluation.criterionScores ?? [],
+    dimensionScores: evaluation.dimensionScores ?? [],
+    strengths: evaluation.strengths ?? [],
+    improvements: evaluation.improvements ?? [],
+    juryStatus: evaluation.juryStatus ?? "PENDING",
+    juryScore: evaluation.juryScore ?? null,
+    juryComment: evaluation.juryComment ?? null,
+    evaluatedAt: evaluation.evaluatedAt ?? null,
+});
 class TestController {
     // Start a new test session
     async startTest(req, res) {
@@ -159,6 +181,98 @@ class TestController {
             return res.status(500).json({ error: "Unable to retry transcription" });
         }
     }
+    async evaluateMainTestSessionQuestionMedia(req, res) {
+        const userId = req.user?.userId;
+        if (!userId)
+            return res.status(401).json({ error: "Unauthorized" });
+        try {
+            return res.json(await MediaEvaluationService_1.mediaEvaluationService.evaluate(Number(req.params.sessionId), Number(req.params.sessionQuestionId), userId));
+        }
+        catch (error) {
+            return sendError(res, error, 500);
+        }
+    }
+    async evaluateMainTestSession(req, res) {
+        const userId = req.user?.userId;
+        if (!userId)
+            return res.status(401).json({ error: "Unauthorized" });
+        try {
+            const sessionId = parseMainTestSessionId(req.params.id ?? req.params.sessionId);
+            if (sessionId === null)
+                return res.status(400).json({ error: "Invalid session id" });
+            const evaluation = await MainTestEvaluationService_1.mainTestEvaluationService.evaluate(sessionId, userId);
+            return res.json(toMainTestEvaluationResponse(sessionId, evaluation));
+        }
+        catch (error) {
+            if (error instanceof HttpError_1.HttpError)
+                return res.status(error.status).json({ error: error.message });
+            console.error("MAIN_TEST evaluation request failed", {
+                errorName: error instanceof Error ? error.name : "UnknownError",
+            });
+            return res.status(500).json({ error: "MAIN_TEST evaluation could not be completed. Please retry." });
+        }
+    }
+    async retryMainTestEvaluation(req, res) {
+        const userId = req.user?.userId;
+        if (!userId)
+            return res.status(401).json({ error: "Unauthorized" });
+        try {
+            const sessionId = parseMainTestSessionId(req.params.id ?? req.params.sessionId);
+            if (sessionId === null)
+                return res.status(400).json({ error: "Invalid session id" });
+            const evaluation = await MainTestEvaluationService_1.mainTestEvaluationService.retry(sessionId, userId);
+            return res.json(toMainTestEvaluationResponse(sessionId, evaluation));
+        }
+        catch (error) {
+            if (error instanceof HttpError_1.HttpError)
+                return res.status(error.status).json({ error: error.message });
+            console.error("MAIN_TEST evaluation retry failed", {
+                errorName: error instanceof Error ? error.name : "UnknownError",
+            });
+            return res.status(500).json({ error: "MAIN_TEST evaluation could not be completed. Please retry." });
+        }
+    }
+    async getMainTestEvaluation(req, res) {
+        const userId = req.user?.userId;
+        const role = req.user?.role;
+        if (!userId || !role)
+            return res.status(401).json({ error: "Unauthorized" });
+        try {
+            const sessionId = parseMainTestSessionId(req.params.id ?? req.params.sessionId);
+            if (sessionId === null)
+                return res.status(400).json({ error: "Invalid session id" });
+            return res.json(await MainTestEvaluationService_1.mainTestEvaluationService.getEvaluation(sessionId, userId, role));
+        }
+        catch (error) {
+            if (error instanceof HttpError_1.HttpError)
+                return res.status(error.status).json({ error: error.message });
+            console.error("MAIN_TEST evaluation retrieval failed", {
+                errorName: error instanceof Error ? error.name : "UnknownError",
+            });
+            return res.status(500).json({ error: "Unable to retrieve MAIN_TEST evaluation" });
+        }
+    }
+    async submitMainTestJuryEvaluation(req, res) {
+        const userId = req.user?.userId;
+        const role = req.user?.role;
+        if (!userId || !role)
+            return res.status(401).json({ error: "Unauthorized" });
+        try {
+            const sessionId = parseMainTestSessionId(req.params.id ?? req.params.sessionId);
+            if (sessionId === null)
+                return res.status(400).json({ error: "Invalid session id" });
+            const juryRequest = (0, MainTestEvaluationService_1.validateJuryRequest)(req.body);
+            return res.json(await MainTestEvaluationService_1.mainTestEvaluationService.submitJuryEvaluation(sessionId, userId, role, juryRequest));
+        }
+        catch (error) {
+            if (error instanceof HttpError_1.HttpError)
+                return res.status(error.status).json({ error: error.message });
+            console.error("MAIN_TEST jury evaluation failed", {
+                errorName: error instanceof Error ? error.name : "UnknownError",
+            });
+            return res.status(500).json({ error: "Unable to save jury evaluation" });
+        }
+    }
     async uploadMainTestSessionQuestionMedia(req, res) {
         const userId = req.user?.userId;
         if (!userId)
@@ -183,7 +297,7 @@ class TestController {
         if (!userId)
             return res.status(401).json({ error: "Unauthorized" });
         try {
-            const media = await CandidateAnswerMediaService_1.candidateAnswerMediaService.getForCandidate(Number(req.params.sessionId), Number(req.params.sessionQuestionId), userId);
+            const media = await CandidateAnswerMediaService_1.candidateAnswerMediaService.getForCandidate(Number(req.params.sessionId), Number(req.params.sessionQuestionId), userId, req.user?.role);
             res.setHeader("Content-Type", media.mimeType);
             res.setHeader("Content-Disposition", "inline; filename=recording");
             res.setHeader("Cache-Control", "private, no-store");

@@ -14,12 +14,37 @@ router.get("/sessions/:sessionId/status", authenticateJWT, authorizeRoles(["CAND
 router.post("/sessions/:sessionId/progress", authenticateJWT, authorizeRoles(["CANDIDAT"]), controller.saveSessionProgress);
 router.post("/sessions/:sessionId/abandon", authenticateJWT, authorizeRoles(["CANDIDAT"]), controller.abandonSession);
 router.post("/sessions/:sessionId/submit", authenticateJWT, authorizeRoles(["CANDIDAT"]), controller.completeMainTestSession);
+router.post("/sessions/:id/evaluate", authenticateJWT, authorizeRoles(["CANDIDAT"]), controller.evaluateMainTestSession);
+router.get(
+	"/sessions/:id/evaluation",
+	authenticateJWT,
+	authorizeRoles(["CANDIDAT", "JURY", "ADMIN"]),
+	controller.getMainTestEvaluation,
+);
+router.post(
+	"/sessions/:id/evaluation/retry",
+	authenticateJWT,
+	authorizeRoles(["CANDIDAT"]),
+	controller.retryMainTestEvaluation,
+);
+router.post(
+	"/sessions/:id/evaluation/jury",
+	authenticateJWT,
+	authorizeRoles(["JURY", "ADMIN"]),
+	controller.submitMainTestJuryEvaluation,
+);
 router.post(
 	"/sessions/:sessionId/questions/:sessionQuestionId/transcription/retry",
 	authenticateJWT,
 	authorizeRoles(["CANDIDAT"]),
 	controller.retryMainTestSessionQuestionTranscription,
 );
+	router.post(
+		"/sessions/:sessionId/questions/:sessionQuestionId/evaluate",
+		authenticateJWT,
+		authorizeRoles(["CANDIDAT"]),
+		controller.evaluateMainTestSessionQuestionMedia,
+	);
 router.post(
 	"/sessions/:sessionId/questions/:sessionQuestionId/media",
 	authenticateJWT,
@@ -30,7 +55,7 @@ router.post(
 router.get(
 	"/sessions/:sessionId/questions/:sessionQuestionId/media",
 	authenticateJWT,
-	authorizeRoles(["CANDIDAT"]),
+	authorizeRoles(["CANDIDAT", "JURY", "ADMIN"]),
 	controller.getMainTestSessionQuestionMedia,
 );
 

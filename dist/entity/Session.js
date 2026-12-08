@@ -10,6 +10,7 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.Session = void 0;
+exports.createInitialMainTestEvaluation = createInitialMainTestEvaluation;
 const typeorm_1 = require("typeorm");
 const Candidat_1 = require("./Candidat");
 const Language_1 = require("../enums/Language");
@@ -19,7 +20,31 @@ const ConfigMain_1 = require("./ConfigMain");
 const SessionQuestion_1 = require("./SessionQuestion");
 const TestCategory_1 = require("../enums/TestCategory");
 const SessionStatus_1 = require("../enums/SessionStatus");
+const MainTestEvaluationStatus_1 = require("../enums/MainTestEvaluationStatus");
+function createInitialMainTestEvaluation() {
+    return {
+        evaluationStatus: MainTestEvaluationStatus_1.MainTestEvaluationStatus.PENDING,
+        evaluatedAt: null,
+        globalScore: null,
+        questionCriteriaMappings: [],
+        questionResults: [],
+        criterionScores: [],
+        dimensionScores: [],
+        strengths: [],
+        improvements: [],
+        juryStatus: "PENDING",
+        juryComment: null,
+        juryScore: null,
+    };
+}
 let Session = class Session {
+    initializeMainTestEvaluation() {
+        if (this.testCategory === TestCategory_1.TestCategory.MAIN_TEST) {
+            this.mainTestEvaluation ?? (this.mainTestEvaluation = createInitialMainTestEvaluation());
+            return;
+        }
+        this.mainTestEvaluation = null;
+    }
 };
 exports.Session = Session;
 __decorate([
@@ -57,6 +82,10 @@ __decorate([
     (0, typeorm_1.Column)({ type: "jsonb", nullable: true }),
     __metadata("design:type", Object)
 ], Session.prototype, "programSnapshot", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: "jsonb", nullable: true }),
+    __metadata("design:type", Object)
+], Session.prototype, "mainTestEvaluation", void 0);
 __decorate([
     (0, typeorm_1.Column)({ type: "boolean", default: false }),
     __metadata("design:type", Boolean)
@@ -98,6 +127,12 @@ __decorate([
     (0, typeorm_1.UpdateDateColumn)(),
     __metadata("design:type", Date)
 ], Session.prototype, "updatedAt", void 0);
+__decorate([
+    (0, typeorm_1.BeforeInsert)(),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", []),
+    __metadata("design:returntype", void 0)
+], Session.prototype, "initializeMainTestEvaluation", null);
 exports.Session = Session = __decorate([
     (0, typeorm_1.Entity)()
 ], Session);

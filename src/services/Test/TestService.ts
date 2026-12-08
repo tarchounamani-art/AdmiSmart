@@ -1,5 +1,5 @@
 import { AppDataSource } from "../../data-source";
-import { Session } from "../../entity/Session";
+import { createInitialMainTestEvaluation, Session } from "../../entity/Session";
 import { SessionQuestion } from "../../entity/SessionQuestion";
 import { CandidateAnswer } from "../../entity/CandidateAnswer";
 import { Question } from "../../entity/Question";
@@ -15,6 +15,7 @@ import { TestCategory } from "../../enums/TestCategory";
 import { In } from "typeorm";
 import { ConfigMain } from "../../entity/ConfigMain";
 import { mainQuestionGenerationService, GeneratedQuestion } from "../MainQuestionGenerationService";
+import { QuestionCriteriaMappingQuestion, questionCriteriaMappingService } from "../QuestionCriteriaMappingService";
 import { aiQuestionPersistenceService } from "../AiQuestionPersistenceService";
 import { programSnapshotService } from "../ProgramSnapshotService";
 import { HttpError } from "../../utils/HttpError";
@@ -63,6 +64,35 @@ function toCandidateQuestion(
     } : undefined,
     instructions: question.questionType === QuestionType.MEDIA ? mediaConfig?.mediaQuestionPrompt ?? null : undefined,
     options: (question.options ?? []).map(({ id, text }) => ({ id, text })),
+  };
+}
+
+function toQuestionCriteriaMappingQuestion(
+  question: Question,
+  instructions?: string | null,
+): QuestionCriteriaMappingQuestion {
+  const correctOption = question.options?.find((option) => option.isCorrect);
+  return {
+    statement: question.text,
+    questionType: question.questionType,
+    instructions: question.questionType === QuestionType.MEDIA ? instructions ?? null : null,
+    expectedAnswer: question.questionType === QuestionType.QCM
+      ? correctOption?.text ?? null
+      : question.expectation ?? null,
+  };
+}
+
+function toGeneratedQuestionCriteriaMappingQuestion(
+  question: GeneratedQuestion,
+  instructions?: string | null,
+): QuestionCriteriaMappingQuestion {
+  return {
+    statement: question.question,
+    questionType: question.type as QuestionType,
+    instructions: question.type === "MEDIA" ? instructions ?? null : null,
+    expectedAnswer: question.type === "QROC"
+      ? [question.correctAnswer, ...(question.options ?? [])].filter(Boolean).join("; ") || null
+      : question.correctAnswer ?? question.expectation ?? null,
   };
 }
 
@@ -223,6 +253,14 @@ export class TestService {
 
     const mediaQuestions = [...programMediaQuestions, ...globalMediaQuestions];
     const missingMediaQuestionCount = mediaQuestionCount - mediaQuestions.length;
+    const nestedMediaPrompt = typeof rawQuestionsPerType?.mediaQuestionPrompt === "string"
+      ? rawQuestionsPerType.mediaQuestionPrompt.trim()
+      : "";
+    const configuredPrompt = config.mediaQuestionPrompt?.trim()
+      || nestedMediaPrompt
+      || (language === Language.FR
+        ? "Présentez-vous et décrivez brièvement vos compétences pour ce programme."
+        : "Introduce yourself and briefly describe your relevant skills for this program.");
 
     // MEDIA questions come from the question bank; only the other three types go to AI.
     let generatedQuestions: GeneratedQuestion[] = [];
@@ -261,6 +299,22 @@ export class TestService {
       }
     }
 
+    const mediaInstructions = config.mediaQuestionPrompt ?? configuredPrompt;
+    const aiQuestionsForMapping = fallbackQuestions
+      ? fallbackQuestions.map((question) => toQuestionCriteriaMappingQuestion(question, mediaInstructions))
+      : generatedQuestions.map((question) => toGeneratedQuestionCriteriaMappingQuestion(question, mediaInstructions));
+    const mappingInputs: QuestionCriteriaMappingQuestion[] = [
+      ...aiQuestionsForMapping,
+      ...mediaQuestions.map((question) => toQuestionCriteriaMappingQuestion(question, mediaInstructions)),
+      ...Array.from({ length: missingMediaQuestionCount }, () => ({
+        statement: configuredPrompt,
+        questionType: QuestionType.MEDIA,
+        instructions: mediaInstructions,
+        expectedAnswer: null,
+      })),
+    ];
+    const criterionMappings = await questionCriteriaMappingService.mapQuestions(mappingInputs, programSnapshot);
+
     // 4. Single transaction: questions + options + session + links. Any failure rolls everything back.
     try {
       return await AppDataSource.transaction(async (manager) => {
@@ -279,14 +333,6 @@ export class TestService {
         const configuredMediaQuestions: Question[] = [];
         if (missingMediaQuestionCount > 0) {
           const mediaQuestionRepository = manager.getRepository(Question);
-          const nestedMediaPrompt = typeof rawQuestionsPerType?.mediaQuestionPrompt === "string"
-            ? rawQuestionsPerType.mediaQuestionPrompt.trim()
-            : "";
-          const configuredPrompt = config.mediaQuestionPrompt?.trim()
-            || nestedMediaPrompt
-            || (language === Language.FR
-              ? "Présentez-vous et décrivez brièvement vos compétences pour ce programme."
-              : "Introduce yourself and briefly describe your relevant skills for this program.");
 
           for (let index = 0; index < missingMediaQuestionCount; index += 1) {
             configuredMediaQuestions.push(await mediaQuestionRepository.save(
@@ -326,6 +372,15 @@ export class TestService {
         await sessionRepo.save(session);
 
         const links = await aiQuestionPersistenceService.attachToSession(manager, session.id, questions);
+        const evaluation = session.mainTestEvaluation ?? createInitialMainTestEvaluation();
+        session.mainTestEvaluation = {
+          ...evaluation,
+          questionCriteriaMappings: links.map((link, index) => ({
+            sessionQuestionId: link.id,
+            criterionIds: criterionMappings[index] ?? [],
+          })),
+        };
+        await sessionRepo.save(session);
 
         return {
           sessionId: session.id,
@@ -340,6 +395,7 @@ export class TestService {
           configMain: { id: config.id, version: config.version, duration: config.duration },
           programId: programSnapshot.id,
           programSnapshot: session.programSnapshot,
+          mainTestEvaluation: session.mainTestEvaluation,
           questions: links.map((link, index) => toCandidateQuestion(
             link.id,
             link.order,
